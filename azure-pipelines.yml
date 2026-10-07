@@ -1,0 +1,148 @@
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+schedules:
+  - cron: "0 2 * * *"
+    displayName: "Nightly regression"
+    branches:
+      include:
+        - main
+    always: true
+
+variables:
+  - group: emm-automation-secrets # must define PORTAL-USERNAME / PORTAL-PASSWORD as secret variables
+  - name: PYTHON_VERSION
+    value: "3.11"
+
+stages:
+  - stage: Smoke
+    displayName: "Smoke suite (PR gate)"
+    condition: eq(variables['Build.Reason'], 'PullRequest')
+    jobs:
+      - job: SmokeTests
+        pool:
+          vmImage: "ubuntu-latest"
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(PYTHON_VERSION)
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -r requirements.txt
+              playwright install --with-deps chromium
+            displayName: "Install dependencies"
+
+          - script: |
+              pytest -m smoke -n auto --junitxml=reports/junit-smoke.xml
+            displayName: "Run smoke tests"
+            env:
+              BASE_URL: $(BASE_URL)
+              PORTAL_USERNAME: $(PORTAL-USERNAME)
+              PORTAL_PASSWORD: $(PORTAL-PASSWORD)
+              HEADLESS: "true"
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: "JUnit"
+              testResultsFiles: "reports/junit-smoke.xml"
+              failTaskOnFailedTests: true
+
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: "reports/allure-results"
+              artifact: "allure-results-smoke"
+
+  - stage: Regression
+    displayName: "Full regression (nightly / main)"
+    condition: or(eq(variables['Build.Reason'], 'Schedule'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: RegressionTests
+        pool:
+          vmImage: "ubuntu-latest"
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(PYTHON_VERSION)
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -r requirements.txt
+              playwright install --with-deps chromium
+            displayName: "Install dependencies"
+
+          - script: |
+              pytest -m "regression and not mobile" -n auto --junitxml=reports/junit-regression.xml
+            displayName: "Run web regression tests (mobile-dependent tests excluded — no device in this pool)"
+            env:
+              BASE_URL: $(BASE_URL)
+              PORTAL_USERNAME: $(PORTAL-USERNAME)
+              PORTAL_PASSWORD: $(PORTAL-PASSWORD)
+              HEADLESS: "true"
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: "JUnit"
+              testResultsFiles: "reports/junit-regression.xml"
+              failTaskOnFailedTests: true
+
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: "reports/allure-results"
+              artifact: "allure-results-regression"
+
+  - stage: MobileValidation
+    displayName: "Mobile / e2e validation (self-hosted agent with device farm access)"
+    condition: or(eq(variables['Build.Reason'], 'Schedule'), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: MobileTests
+        pool: "self-hosted-device-farm" # requires a pool with Appium server + attached/BrowserStack-style devices
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(PYTHON_VERSION)
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -r requirements.txt
+              playwright install --with-deps chromium
+            displayName: "Install dependencies"
+
+          - script: |
+              pytest -m "mobile or e2e" -n 2 --junitxml=reports/junit-mobile.xml
+            displayName: "Run mobile + web-to-mobile e2e tests"
+            env:
+              BASE_URL: $(BASE_URL)
+              PORTAL_USERNAME: $(PORTAL-USERNAME)
+              PORTAL_PASSWORD: $(PORTAL-PASSWORD)
+              APPIUM_SERVER_URL: $(APPIUM_SERVER_URL)
+              MOBILE_PLATFORM: $(MOBILE_PLATFORM)
+              MOBILE_DEVICE_NAME: $(MOBILE_DEVICE_NAME)
+              MOBILE_UDID: $(MOBILE_UDID)
+              MOBILE_APP_PACKAGE: $(MOBILE_APP_PACKAGE)
+              MOBILE_APP_ACTIVITY: $(MOBILE_APP_ACTIVITY)
+              HEADLESS: "true"
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: "JUnit"
+              testResultsFiles: "reports/junit-mobile.xml"
+              failTaskOnFailedTests: true
+
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: "reports/allure-results"
+              artifact: "allure-results-mobile"

@@ -1,0 +1,70 @@
+"""
+Centralized, environment-driven configuration for the whole framework.
+
+Values are sourced from (in order of precedence): real OS environment
+variables (as set by CI / Azure DevOps pipeline variables) > a local
+`.env` file (loaded via python-dotenv, for local development) > the
+defaults below. Never hardcode secrets here — see `.env.example`.
+"""
+
+import os
+from dataclasses import dataclass, field
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+def _bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    return int(value) if value else default
+
+
+@dataclass(frozen=True)
+class WebSettings:
+    base_url: str = field(default_factory=lambda: os.getenv("BASE_URL", "https://kiran2.iot.stg.balloonemm.us/"))
+    username: str = field(default_factory=lambda: os.getenv("PORTAL_USERNAME", ""))
+    password: str = field(default_factory=lambda: os.getenv("PORTAL_PASSWORD", ""))
+    browser: str = field(default_factory=lambda: os.getenv("BROWSER", "chromium"))
+    headless: bool = field(default_factory=lambda: _bool("HEADLESS", True))
+    slow_mo: int = field(default_factory=lambda: _int("SLOW_MO", 0))
+    viewport_width: int = field(default_factory=lambda: _int("VIEWPORT_WIDTH", 1440))
+    viewport_height: int = field(default_factory=lambda: _int("VIEWPORT_HEIGHT", 900))
+    action_timeout_ms: int = field(default_factory=lambda: _int("ACTION_TIMEOUT_MS", 30_000))
+    navigation_timeout_ms: int = field(default_factory=lambda: _int("NAVIGATION_TIMEOUT_MS", 60_000))
+    trace_mode: str = field(default_factory=lambda: os.getenv("TRACE_MODE", "retain-on-failure"))
+    ignore_https_errors: bool = field(default_factory=lambda: _bool("IGNORE_HTTPS_ERRORS", True))
+
+
+@dataclass(frozen=True)
+class MobileSettings:
+    platform: str = field(default_factory=lambda: os.getenv("MOBILE_PLATFORM", "android"))
+    appium_server_url: str = field(default_factory=lambda: os.getenv("APPIUM_SERVER_URL", "http://127.0.0.1:4723"))
+    device_name: str = field(default_factory=lambda: os.getenv("MOBILE_DEVICE_NAME", ""))
+    platform_version: str = field(default_factory=lambda: os.getenv("MOBILE_PLATFORM_VERSION", ""))
+    udid: str = field(default_factory=lambda: os.getenv("MOBILE_UDID", ""))
+    app_package: str = field(default_factory=lambda: os.getenv("MOBILE_APP_PACKAGE", ""))
+    app_activity: str = field(default_factory=lambda: os.getenv("MOBILE_APP_ACTIVITY", ""))
+    bundle_id: str = field(default_factory=lambda: os.getenv("MOBILE_BUNDLE_ID", ""))
+    implicit_wait_s: int = field(default_factory=lambda: _int("MOBILE_IMPLICIT_WAIT_S", 10))
+    explicit_wait_s: int = field(default_factory=lambda: _int("MOBILE_EXPLICIT_WAIT_S", 20))
+
+
+@dataclass(frozen=True)
+class Settings:
+    env: str = field(default_factory=lambda: os.getenv("TEST_ENV", "staging"))
+    web: WebSettings = field(default_factory=WebSettings)
+    mobile: MobileSettings = field(default_factory=MobileSettings)
+    screenshot_dir: str = field(default_factory=lambda: os.getenv("SCREENSHOT_DIR", "reports/screenshots"))
+    trace_dir: str = field(default_factory=lambda: os.getenv("TRACE_DIR", "reports/traces"))
+    log_dir: str = field(default_factory=lambda: os.getenv("LOG_DIR", "reports/logs"))
+
+
+settings = Settings()
