@@ -11,11 +11,8 @@ from playwright.sync_api import sync_playwright
 
 from config import settings
 from pages.dashboard_page import DashboardPage
-from pages.devices_page import DevicesPage
 from pages.login_page import LoginPage
-from pages.management_page import ManagementPage
 from pages.policies_page import PoliciesPage
-from pages.policy_components_page import PolicyComponentsPage
 from utils.logger import get_logger
 
 log = get_logger("conftest")
@@ -106,29 +103,13 @@ def dashboard_page(page):
 
 
 @pytest.fixture
-def management_page(page):
-    return ManagementPage(page)
-
-
-@pytest.fixture
-def devices_page(page):
-    return DevicesPage(page)
-
-
-@pytest.fixture
-def policy_components_page(page):
-    return PolicyComponentsPage(page)
-
-
-@pytest.fixture
 def policies_page(page):
     return PoliciesPage(page)
 
 
 @pytest.fixture
 def logged_in_page(page, login_page, dashboard_page):
-    """A page already authenticated and sitting on the dashboard — saves
-    every non-login test from repeating the login steps."""
+    """A page already authenticated and sitting on the dashboard."""
     login_page.open(settings.web.base_url)
     login_page.login(settings.web.username, settings.web.password)
     dashboard_page.verify_loaded()
@@ -156,7 +137,7 @@ def mobile_driver():
 
 
 @pytest.fixture
-def device_settings_page(mobile_driver):
-    from mobile.pages.device_settings_page import DeviceSettingsPage
+def settings_page(mobile_driver):
+    from mobile.pages.settings_page import SettingsPage
 
-    return DeviceSettingsPage(mobile_driver)
+    return SettingsPage(mobile_driver, mobile_driver.test_device_id)

@@ -1,18 +1,30 @@
 import allure
 import pytest
 
+from utils.device_flows import enable_developer_options_via_build_number_taps
+
 
 @allure.feature("Device Settings")
 @allure.story("Developer Options / USB Debugging state on-device")
 @pytest.mark.mobile
-def test_developer_options_enabled_on_device(device_settings_page):
+def test_developer_options_enabled_on_device(settings_page):
     """Standalone mobile check: confirms Developer Options is enabled on a
     connected device, independent of any web push. Skips automatically
     (via the `mobile_driver` fixture) when no device/Appium server is
     configured — see mobile/driver_factory.py and mobile/capabilities/."""
-    assert device_settings_page.is_developer_options_enabled()
+    assert settings_page.is_developer_options_enabled()
 
 
 @pytest.mark.mobile
-def test_usb_debugging_enabled_on_device(device_settings_page):
-    assert device_settings_page.is_usb_debugging_enabled()
+def test_usb_debugging_enabled_on_device(settings_page):
+    assert settings_page.is_usb_debugging_enabled()
+
+
+@allure.feature("Device Settings")
+@allure.story("Unlock Developer Options via Build Number taps")
+@pytest.mark.mobile
+def test_enable_developer_options_via_build_number_taps(settings_page):
+    """On a device where Developer Options is hidden, taps Build Number in
+    About phone to unlock it, then confirms the Developer options screen
+    (and its USB Debugging row) is reachable."""
+    enable_developer_options_via_build_number_taps(settings_page)

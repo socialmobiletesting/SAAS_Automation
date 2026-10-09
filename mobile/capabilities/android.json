@@ -1,12 +1,11 @@
 {
-  "_comment": "TODO: fill in once a real device/emulator and EMM agent APK are available. UIA2 driver assumed.",
+  "_comment": "No specific app under test — the device runs many apps. UIA2 attaches to whatever's on-screen without launching an app (no appPackage/appActivity).",
   "platformName": "Android",
   "appium:automationName": "UiAutomator2",
   "appium:deviceName": "__TODO_DEVICE_NAME__",
   "appium:platformVersion": "__TODO_PLATFORM_VERSION__",
   "appium:udid": "__TODO_UDID__",
-  "appium:appPackage": "__TODO_EMM_AGENT_PACKAGE__",
-  "appium:appActivity": "__TODO_EMM_AGENT_LAUNCH_ACTIVITY__",
+  "appium:autoLaunch": false,
   "appium:noReset": true,
   "appium:newCommandTimeout": 120,
   "appium:autoGrantPermissions": true
