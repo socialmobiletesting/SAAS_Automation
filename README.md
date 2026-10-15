@@ -43,3 +43,7 @@ pytest -m regression > test_out1.log 2>&1
 
 See the chat response for full design rationale, scalability notes, and
 best practices.
+
+## To generate allure report
+
+allure generate reports/allure-results -o reports/allure-report --open

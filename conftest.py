@@ -138,6 +138,6 @@ def mobile_driver():
 
 @pytest.fixture
 def settings_page(mobile_driver):
-    from mobile.pages.settings_page import SettingsPage
+    from mobile.pages.X530.settings.settings_page import SettingsPage
 
     return SettingsPage(mobile_driver, mobile_driver.test_device_id)

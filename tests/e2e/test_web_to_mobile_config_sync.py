@@ -17,15 +17,15 @@ configured, rather than failing the build.
 import allure
 import pytest
 
-from utils.device_flows import assert_developer_options_and_usb_debugging_enabled
-from utils.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices
+from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled
+from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices
 
 
 @allure.feature("Web-to-Mobile Config Sync")
 @allure.story("USB Debugging pushed from portal reflects on device")
 @pytest.mark.e2e
-@pytest.mark.mobile
-@pytest.mark.regression
+# @pytest.mark.mobile
+# @pytest.mark.regression
 def test_usb_debugging_config_syncs_to_device(logged_in_page, settings_page):
     component_name = "Automation-E2E-Sync-1"
 

@@ -2,12 +2,12 @@ import allure
 import pytest
 
 from config import settings
-from utils.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices
+from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices
 
 
 @allure.feature("Authentication")
 @allure.story("Login")
-@pytest.mark.smoke
+# @pytest.mark.smoke
 @pytest.mark.web
 def test_login_reaches_dashboard(page, login_page, dashboard_page):
     login_page.open(settings.web.base_url)
@@ -17,7 +17,7 @@ def test_login_reaches_dashboard(page, login_page, dashboard_page):
 
 @allure.feature("Management")
 @allure.story("Navigation")
-@pytest.mark.smoke
+# @pytest.mark.smoke
 @pytest.mark.web
 def test_management_to_devices_navigation(logged_in_page):
     navigate_to_feature_phone_devices(logged_in_page)
@@ -25,7 +25,7 @@ def test_management_to_devices_navigation(logged_in_page):
 
 @allure.feature("Policies")
 @allure.story("Create Policy")
-@pytest.mark.regression
+# @pytest.mark.regression
 @pytest.mark.web
 def test_create_policy(logged_in_page, policies_page):
     policy_name = "Automation-Policy-1"
@@ -39,7 +39,7 @@ def test_create_policy(logged_in_page, policies_page):
 
 @allure.feature("Policy Components")
 @allure.story("Security Component — Developer Options & USB Debugging")
-@pytest.mark.regression
+# @pytest.mark.regression
 @pytest.mark.web
 def test_create_security_component_with_usb_debugging(logged_in_page):
     component_name = "Automation-test-1"

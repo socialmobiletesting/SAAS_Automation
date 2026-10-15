@@ -1,7 +1,7 @@
 import allure
 import pytest
 
-from utils.device_flows import enable_developer_options_via_build_number_taps
+from flows.mobile_flows import enable_developer_options_via_build_number_taps
 
 
 @allure.feature("Device Settings")

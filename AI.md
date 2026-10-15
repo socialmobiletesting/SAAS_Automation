@@ -1,6 +1,6 @@
 Mobile
 
-1. Need to create a folder app wise("Settings", "Scout") and devided classes in option name wise.
+1. Need to create device wise folder app wise("Settings", "Scout") and devided classes in option name wise.
 
 Web
 

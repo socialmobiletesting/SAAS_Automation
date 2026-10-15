@@ -1,6 +1,6 @@
 """Reusable multi-step mobile/device check flows, shared across test files.
 
-Mirrors `utils/web_flows.py` for the Appium side: plain functions composing
+Mirrors `flows/web_flows.py` for the Appium side: plain functions composing
 `SettingsPage` methods, called directly from a test body.
 """
 
