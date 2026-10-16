@@ -29,7 +29,7 @@ def _int(name: str, default: int) -> int:
 
 @dataclass(frozen=True)
 class WebSettings:
-    base_url: str = field(default_factory=lambda: os.getenv("BASE_URL", "https://kiran2.iot.stg.balloonemm.us/"))
+    base_url: str = field(default_factory=lambda: os.getenv("BASE_URL", "https://dashboard.iot.stg.balloonemm.us/"))
     username: str = field(default_factory=lambda: os.getenv("PORTAL_USERNAME", ""))
     password: str = field(default_factory=lambda: os.getenv("PORTAL_PASSWORD", ""))
     browser: str = field(default_factory=lambda: os.getenv("BROWSER", "chromium"))

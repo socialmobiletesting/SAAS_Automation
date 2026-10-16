@@ -9,3 +9,5 @@ Web
 Fix:
 
 1. mobile testcase failing on build number taping 7 times. Need to add logic if developer option enabled I get from adb command then only I want to use appium locators to tap 7 times
+
+2. Need to refactor flow files.
