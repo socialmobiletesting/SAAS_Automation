@@ -2,7 +2,7 @@ import allure
 import pytest
 
 from config import settings
-from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices
+from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component
 
 
 # @allure.feature("Authentication")
@@ -54,7 +54,17 @@ from flows.web_flows import create_and_open_security_component, navigate_to_feat
 # @pytest.mark.regression
 @pytest.mark.web
 def test_create_security_component(logged_in_page):
-        component_name = "Automation-Policy-1"
+        component_name = settings.test_data.web_test_component_name
+        policy_name = settings.test_data.web_test_policy_name
+
         navigate_to_feature_phone_devices(logged_in_page)
+        # create_and_open_security_component(logged_in_page, component_name)
         policy_components_page = create_and_open_security_component(logged_in_page, component_name)
         policy_components_page.enable_usb_debugging()
+
+        create_policy_and_assign_security_component(logged_in_page, policy_name)
+        
+        # policies_component_selection_page.fill(component_name)
+        
+
+        

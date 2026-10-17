@@ -17,8 +17,9 @@ configured, rather than failing the build.
 import allure
 import pytest
 
+from config import settings
 from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled
-from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices
+from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component
 
 
 @allure.feature("Web-to-Mobile Config Sync")
@@ -27,12 +28,16 @@ from flows.web_flows import create_and_open_security_component, navigate_to_feat
 # @pytest.mark.mobile
 # @pytest.mark.regression
 def test_usb_debugging_config_syncs_to_device(logged_in_page, settings_page):
-    component_name = "Automation-E2E-Sync-1"
+    component_name = settings.test_data.e2e_test_component_name
+    policy_name = settings.test_data.e2e_test_policy_name
 
     with allure.step("Push USB Debugging config from the web portal"):
         navigate_to_feature_phone_devices(logged_in_page)
         policy_components_page = create_and_open_security_component(logged_in_page, component_name)
         policy_components_page.enable_usb_debugging()
+        policy_assign_page = create_policy_and_assign_security_component(logged_in_page, policy_name)
+        policy_assign_page.open_policy_for_configuration()
 
+        
     with allure.step("Validate the pushed config landed on the connected device"):
         assert_developer_options_and_usb_debugging_enabled(settings_page)

@@ -1,4 +1,5 @@
 from pages.base_page import BasePage
+from pages.components.sidebar_menu import SidebarMenu
 
 
 class DevicesPage(BasePage):
@@ -6,8 +7,7 @@ class DevicesPage(BasePage):
         super().__init__(page)
         self.devices_heading = page.get_by_role("heading", name="Devices")
         self.imei_column = page.get_by_text("IMEI")
-        self.policy_components_nav = page.locator("//span[text()='Policy Components']")
-        self.policies_nav = page.locator("//span[text()='Policies']")
+        self.menu = SidebarMenu(page)
 
     def verify_loaded(self) -> "DevicesPage":
         self.expect_visible(self.devices_heading, "Devices heading")
@@ -16,9 +16,7 @@ class DevicesPage(BasePage):
         return self
 
     def open_policy_components(self) -> None:
-        self.click(self.policy_components_nav, "Policy Components sidebar link")
-        self.wait_for_url("**/components**")
+        self.menu.open_policy_components()
 
     def open_policies(self) -> None:
-        self.click(self.policies_nav, "Policies sidebar link")
-        self.wait_for_url("**/policies**")
+        self.menu.open_policies()

@@ -11,6 +11,8 @@ from pages.dashboard_page import DashboardPage
 from pages.devices_page import DevicesPage
 from pages.management_page import ManagementPage
 from pages.policy_components_page import PolicyComponentsPage
+from pages.policies_page import PoliciesPage
+from pages.components.sidebar_menu import SidebarMenu
 
 
 def navigate_to_feature_phone_devices(page) -> DevicesPage:
@@ -41,11 +43,31 @@ def create_and_open_security_component(page, name: str) -> PolicyComponentsPage:
     regression test and the web-to-mobile e2e test. Returns the verified
     PolicyComponentsPage, positioned on the component's configuration screen.
     """
-    devices_page = DevicesPage(page)
-    devices_page.open_policy_components()
+    # devices_page = DevicesPage(page)
+    # devices_page.open_policy_components()
+
+    side_bar_menu = SidebarMenu(page)
+    side_bar_menu.open_policy_components()   
 
     policy_components_page = PolicyComponentsPage(page)
     policy_components_page.verify_loaded()
     policy_components_page.create_security_component(name)
     policy_components_page.open_component_for_configuration(name)
+    # policy_components_page.enable_usb_debugging()
     return policy_components_page
+
+def create_policy_and_assign_security_component(page, name: str) -> PoliciesPage:
+    # devices_page = DevicesPage(page)
+    # devices_page.open_policies()
+
+    side_bar_menu = SidebarMenu(page)
+    side_bar_menu.open_policies()    
+
+    policies_page = PoliciesPage(page)
+    policies_page.verify_loaded()
+    policies_page.create_policy(name)
+    policies_page.open_policy_for_configuration(name)
+    policies_page.attach_custom_security_component()
+    return policies_page
+
+

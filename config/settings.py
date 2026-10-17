@@ -58,10 +58,19 @@ class MobileSettings:
 
 
 @dataclass(frozen=True)
+class TestDataSettings:
+    web_test_policy_name: str = field(default_factory=lambda: os.getenv("WEB_TEST_POLICY_NAME", "Automation-Policy-1"))
+    web_test_component_name: str = field(default_factory=lambda: os.getenv("WEB_TEST_COMPONENT_NAME", "Automation-Policy-Comp-1"))
+    e2e_test_policy_name: str = field(default_factory=lambda: os.getenv("E2E_TEST_POLICY_NAME", "Automation-E2E-Sync-1"))
+    e2e_test_component_name: str = field(default_factory=lambda: os.getenv("E2E_TEST_COMPONENT_NAME", "Automation-E2E-Sync-1"))
+
+
+@dataclass(frozen=True)
 class Settings:
     env: str = field(default_factory=lambda: os.getenv("TEST_ENV", "staging"))
     web: WebSettings = field(default_factory=WebSettings)
     mobile: MobileSettings = field(default_factory=MobileSettings)
+    test_data: TestDataSettings = field(default_factory=TestDataSettings)
     screenshot_dir: str = field(default_factory=lambda: os.getenv("SCREENSHOT_DIR", "reports/screenshots"))
     trace_dir: str = field(default_factory=lambda: os.getenv("TRACE_DIR", "reports/traces"))
     log_dir: str = field(default_factory=lambda: os.getenv("LOG_DIR", "reports/logs"))

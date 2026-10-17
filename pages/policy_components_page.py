@@ -1,4 +1,5 @@
 from pages.base_page import BasePage
+from pages.components.sidebar_menu import SidebarMenu
 
 
 class PolicyComponentsPage(BasePage):
@@ -24,6 +25,7 @@ class PolicyComponentsPage(BasePage):
             "developerOptionsSettings.usbDebuggingSettings.allowUserToChange"
         )
         self.update_button = page.get_by_role("button", name="Update")
+        self.menu = SidebarMenu(page)
 
     def verify_loaded(self) -> "PolicyComponentsPage":
         self.expect_visible(self.heading, "Policy Components heading")
@@ -40,6 +42,9 @@ class PolicyComponentsPage(BasePage):
 
         self.fill(self.name_input, name, "component name")
         self.click(self.submit_button, "Add/submit button")
+        # self.fill(self.search_input, name, "component search box")
+
+    def search_security_component_name(self, name: str) -> None:
         self.fill(self.search_input, name, "component search box")
 
     def open_component_for_configuration(self, name: str) -> None:
