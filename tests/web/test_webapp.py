@@ -62,9 +62,4 @@ def test_create_security_component(logged_in_page):
         policy_components_page = create_and_open_security_component(logged_in_page, component_name)
         policy_components_page.enable_usb_debugging()
 
-        create_policy_and_assign_security_component(logged_in_page, policy_name)
-        
-        # policies_component_selection_page.fill(component_name)
-        
-
-        
+        create_policy_and_assign_security_component(logged_in_page, policy_name, component_name)

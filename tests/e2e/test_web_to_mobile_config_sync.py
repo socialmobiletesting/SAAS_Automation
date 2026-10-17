@@ -35,9 +35,9 @@ def test_usb_debugging_config_syncs_to_device(logged_in_page, settings_page):
         navigate_to_feature_phone_devices(logged_in_page)
         policy_components_page = create_and_open_security_component(logged_in_page, component_name)
         policy_components_page.enable_usb_debugging()
-        policy_assign_page = create_policy_and_assign_security_component(logged_in_page, policy_name)
+        policy_assign_page = create_policy_and_assign_security_component(logged_in_page, policy_name, component_name)
         policy_assign_page.open_policy_for_configuration()
 
-        
+
     with allure.step("Validate the pushed config landed on the connected device"):
         assert_developer_options_and_usb_debugging_enabled(settings_page)

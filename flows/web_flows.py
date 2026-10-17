@@ -56,18 +56,18 @@ def create_and_open_security_component(page, name: str) -> PolicyComponentsPage:
     # policy_components_page.enable_usb_debugging()
     return policy_components_page
 
-def create_policy_and_assign_security_component(page, name: str) -> PoliciesPage:
+def create_policy_and_assign_security_component(page, policy_name: str, component_name: str) -> PoliciesPage:
     # devices_page = DevicesPage(page)
     # devices_page.open_policies()
 
     side_bar_menu = SidebarMenu(page)
-    side_bar_menu.open_policies()    
+    side_bar_menu.open_policies()
 
     policies_page = PoliciesPage(page)
     policies_page.verify_loaded()
-    policies_page.create_policy(name)
-    policies_page.open_policy_for_configuration(name)
-    policies_page.attach_custom_security_component()
+    policies_page.create_policy(policy_name)
+    policies_page.open_policy_for_configuration(policy_name)
+    policies_page.attach_custom_security_component(component_name)
     return policies_page
 
 

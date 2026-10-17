@@ -15,6 +15,7 @@ class PoliciesPage(BasePage):
         self.tabs_header_security = page.locator("//div[text()='Security']")
         self.dropdown_menu_security = page.locator("//span[text()='Select Security Component']")
         self.pre_default_component = page.locator("//span[text()='Default']")
+        self.update_button = page.get_by_role("button", name="Update")
         # self.dropdown_table_search = page.locator("//input[@placeholder='Search']") # Bug: Not working
 
 
@@ -44,48 +45,13 @@ class PoliciesPage(BasePage):
 
         self.click(row.locator("button[title='View Components']"), f"Configure button for '{name}'")
 
-    def attach_custom_security_component(self) -> None:
+    def attach_custom_security_component(self, component_name: str) -> None:
         self.click(self.tabs_header_security, "Security tabs header")
         self.expect_visible(self.dropdown_menu_security, "Security dropdown header")
         self.click(self.pre_default_component, "Select dropdown")
-        
+        self.screenshot("policies")
 
-
-    # def search_and_select_component(
-    #     page: Page,
-    #     component_name: str
-    # ) -> None:
-
-    #     dropdown = page.locator(
-    #         "div[class*='_dropdownOptions_']:visible"
-    #     )
-
-    #     expect(dropdown).to_be_visible()
-
-    #     search_box = dropdown.get_by_placeholder("Search")
-    #     search_box.fill(component_name)
-
-    #     option_rows = dropdown.locator(
-    #         ":scope > div[class*='_option_']"
-    #     )
-
-    #     component_found = False
-
-    #     for index in range(option_rows.count()):
-
-    #         current_row = option_rows.nth(index)
-    #         current_name = current_row.inner_text().strip()
-
-    #         if current_name.casefold() == component_name.strip().casefold():
-    #             current_row.click()
-    #             component_found = True
-    #             break
-
-    #     if not component_found:
-    #         raise AssertionError(
-    #             f"Component '{component_name}' is not available "
-    #             "in the component dropdown."
-    #         )
-
-
-
+        component_option = self.page.locator(f"//span[text()='{component_name}']")
+        self.click(component_option, f"'{component_name}' option")
+        self.screenshot("policies")
+        self.click(self.update_button, "Update button")
