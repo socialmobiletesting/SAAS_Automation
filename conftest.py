@@ -77,7 +77,7 @@ def page(context, request):
     if failed:
         context.tracing.stop(path=trace_path)
         if os.path.exists(trace_path):
-            allure.attach.file(trace_path, name="trace", attachment_type=allure.attachment_type.ZIP)
+            allure.attach.file(trace_path, name="trace", extension="zip")
         try:
             from utils.screenshot import capture
 

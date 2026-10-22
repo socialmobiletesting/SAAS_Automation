@@ -3,6 +3,7 @@
 Mirrors `flows/web_flows.py` for the Appium side: plain functions composing
 `SettingsPage` methods, called directly from a test body.
 """
+from mobile.pages.X530.settings.settings_page import SettingsPage
 
 
 def assert_developer_options_and_usb_debugging_enabled(settings_page):
@@ -27,6 +28,7 @@ def enable_developer_options_via_build_number_taps(settings_page):
     settings_page.open_settings()
     settings_page.open_about_phone()
     settings_page.tap_build_number()
+
     assert settings_page.is_developer_options_enabled(), (
             "Developer Options was expected to be enabled on-device but is not."
         )

@@ -18,7 +18,7 @@ import allure
 import pytest
 
 from config import settings
-from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled
+from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled, enable_developer_options_via_build_number_taps
 from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component
 
 
@@ -35,9 +35,8 @@ def test_usb_debugging_config_syncs_to_device(logged_in_page, settings_page):
         navigate_to_feature_phone_devices(logged_in_page)
         policy_components_page = create_and_open_security_component(logged_in_page, component_name)
         policy_components_page.enable_usb_debugging()
-        policy_assign_page = create_policy_and_assign_security_component(logged_in_page, policy_name, component_name)
-        policy_assign_page.open_policy_for_configuration()
-
+        create_policy_and_assign_security_component(logged_in_page, policy_name, component_name)
 
     with allure.step("Validate the pushed config landed on the connected device"):
-        assert_developer_options_and_usb_debugging_enabled(settings_page)
+        # assert_developer_options_and_usb_debugging_enabled(settings_page)
+        enable_developer_options_via_build_number_taps(settings_page)

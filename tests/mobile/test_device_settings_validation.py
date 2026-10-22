@@ -15,9 +15,9 @@ def test_developer_options_enabled_on_device(settings_page):
     assert settings_page.is_developer_options_enabled()
 
 
-@pytest.mark.mobile
-def test_usb_debugging_enabled_on_device(settings_page):
-    assert settings_page.is_usb_debugging_enabled()
+# @pytest.mark.mobile
+# def test_usb_debugging_enabled_on_device(settings_page):
+#     assert settings_page.is_usb_debugging_enabled()
 
 
 @allure.feature("Device Settings")

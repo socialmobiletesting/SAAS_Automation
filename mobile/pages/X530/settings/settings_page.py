@@ -102,6 +102,7 @@ class SettingsPage:
         information" sub-screen — fall through into it when present.
         """
         self.tap_with_scroll(ABOUT_PHONE_SELECTOR, "About phone")
+        
 
         if not self.is_text_present("Build number") and self.is_text_present("Software information"):
             self.tap_with_scroll(SOFTWARE_INFO_SELECTOR, "Software information")
