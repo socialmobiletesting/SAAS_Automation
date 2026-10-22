@@ -16,6 +16,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 from config import settings
+from mobile.adb_helpers import AdbClient
 from utils.logger import get_logger
 
 log = get_logger("mobile.pages")
@@ -26,6 +27,7 @@ class MobileBasePage:
         self.driver = driver
         self.device_id = device_id
         self.wait = WebDriverWait(driver, settings.mobile.explicit_wait_s)
+        self.adb = AdbClient(device_id)
 
     # -- low-level element helpers ---------------------------------------
     def find(self, by: str, value: str):

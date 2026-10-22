@@ -1,8 +1,13 @@
-"""Thin wrappers around the `adb` CLI — device discovery and ground-truth
-system-settings checks that don't depend on any UI locators.
+"""Thin object-oriented wrapper around the `adb` CLI.
 
-Reading `global` settings via `adb shell settings get` is more reliable than
-scraping a Settings-app switch widget: it reflects the actual OS state
+`AdbClient` wraps a single device's serial so callers don't have to thread
+`device_id` through every call — the same idea as `pages.base_page.BasePage`
+wrapping a Playwright `page` and `mobile.pages.mobile_base_page.MobileBasePage`
+wrapping an Appium `driver`. `get_connected_device_id()` stays a free
+function since it runs before any device_id (or AdbClient) exists.
+
+Reading `global` settings (and sending keyevents) this way is more reliable
+than scraping a Settings-app switch widget: it reflects the actual OS state
 regardless of OEM UI differences, and needs no Appium session at all.
 """
 
@@ -35,17 +40,66 @@ def get_connected_device_id() -> str:
     )
 
 
-def run_adb(device_id: str, *args: str) -> str:
-    """Run `adb -s <device_id> <args>` and return its stripped stdout."""
-    result = subprocess.run(["adb", "-s", device_id, *args], capture_output=True, text=True)
-    return result.stdout.strip()
+# Android keyevent codes for `adb shell input keyevent <code>`, keyed by a
+# plain-English name so callers don't have to look up codes themselves.
+KEYCODES = {
+    "home": 3,
+    "back": 4,
+    "call": 5,
+    "end_call": 6,
+    "power": 26,
+    "camera": 27,
+    "volume_up": 24,
+    "volume_down": 25,
+    "mute": 91,
+    "menu": 82,
+    "search": 84,
+    "notification_panel": 83,
+    "recent_apps": 187,
+    "enter": 66,
+    "backspace": 67,
+    "escape": 111,
+    "dpad_up": 19,
+    "dpad_down": 20,
+    "dpad_left": 21,
+    "dpad_right": 22,
+    "dpad_center": 23,
+    "tab": 61,
+    "space": 62,
+}
 
 
-def is_developer_options_enabled(device_id: str) -> bool:
-    value = run_adb(device_id, "shell", "settings", "get", "global", "development_settings_enabled")
-    return value == "1"
+class AdbClient:
+    """Ground-truth device access for one connected device, via `adb -s <device_id>`."""
 
+    def __init__(self, device_id: str):
+        self.device_id = device_id
 
-def is_usb_debugging_enabled(device_id: str) -> bool:
-    value = run_adb(device_id, "shell", "settings", "get", "global", "adb_enabled")
-    return value == "1"
+    def run(self, *args: str) -> str:
+        """Run `adb -s <device_id> <args>` and return its stripped stdout."""
+        result = subprocess.run(["adb", "-s", self.device_id, *args], capture_output=True, text=True)
+        return result.stdout.strip()
+
+    def is_developer_options_enabled(self) -> bool:
+        value = self.run("shell", "settings", "get", "global", "development_settings_enabled")
+        return value == "1"
+
+    def is_usb_debugging_enabled(self) -> bool:
+        value = self.run("shell", "settings", "get", "global", "adb_enabled")
+        return value == "1"
+
+    def press_key(self, key: str) -> None:
+        """Send an Android keyevent by name, e.g. adb.press_key("home").
+
+        Accepts any name from KEYCODES, or a raw numeric code as a string
+        (e.g. "3"), for one-off keys not in the table.
+        """
+        if key.lower() in KEYCODES:
+            code = KEYCODES[key.lower()]
+        elif key.isdigit():
+            code = int(key)
+        else:
+            raise ValueError(f"Unknown key '{key}'. Known keys: {', '.join(sorted(KEYCODES))}")
+
+        self.run("shell", "input", "keyevent", str(code))
+        log.info(f"Sent keyevent '{key}' ({code}) to {self.device_id}")
