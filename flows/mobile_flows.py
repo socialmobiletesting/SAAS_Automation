@@ -6,7 +6,7 @@ Mirrors `flows/web_flows.py` for the Appium side: plain functions composing
 from mobile.pages.X530.settings.settings_page import SettingsPage
 
 
-def assert_developer_options_and_usb_debugging_enabled(settings_page):
+def assert_developer_options_and_usb_debugging_enabled(settings_page: SettingsPage) -> None:
     """Shared by the standalone device-settings regression test and the
     web-to-mobile e2e sync test — both need to confirm the same two
     on-device settings ended up enabled."""
@@ -18,7 +18,7 @@ def assert_developer_options_and_usb_debugging_enabled(settings_page):
     # )
 
 
-def enable_developer_options_via_build_number_taps(settings_page):
+def enable_developer_options_via_build_number_taps(settings_page: SettingsPage) -> None:
     """Settings -> About phone -> tap Build Number -> System -> Developer
     options, to unlock Developer Options on a device where it's hidden.
 
@@ -28,6 +28,7 @@ def enable_developer_options_via_build_number_taps(settings_page):
     settings_page.open_settings()
     settings_page.open_about_phone()
     settings_page.tap_build_number()
+    settings_page.open_system_developer_options()
 
     assert settings_page.is_developer_options_enabled(), (
             "Developer Options was expected to be enabled on-device but is not."

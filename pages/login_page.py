@@ -20,3 +20,4 @@ class LoginPage(BasePage):
         self.screenshot("login_credentials_entered")
         self.click(self.continue_button, "Continue button")
         self.wait_for_url("**/dashboard**")
+        
