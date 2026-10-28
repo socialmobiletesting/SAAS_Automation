@@ -141,3 +141,10 @@ def settings_page(mobile_driver):
     from mobile.pages.X530.settings.settings_page import SettingsPage
 
     return SettingsPage(mobile_driver, mobile_driver.test_device_id)
+
+
+@pytest.fixture
+def scout_page(mobile_driver):
+    from mobile.pages.X530.scout.scout_page import ScoutPage
+
+    return ScoutPage(mobile_driver, mobile_driver.test_device_id)

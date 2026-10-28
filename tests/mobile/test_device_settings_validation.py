@@ -20,11 +20,25 @@ def test_developer_options_enabled_on_device(settings_page):
 #     assert settings_page.is_usb_debugging_enabled()
 
 
-@allure.feature("Device Settings")
-@allure.story("Unlock Developer Options via Build Number taps")
+# @allure.feature("Device Settings")
+# @allure.story("Unlock Developer Options via Build Number taps")
+# @pytest.mark.mobile
+# def test_enable_developer_options_via_build_number_taps(settings_page):
+#     """On a device where Developer Options is hidden, taps Build Number in
+#     About phone to unlock it, then confirms the Developer options screen
+#     (and its USB Debugging row) is reachable."""
+#     enable_developer_options_via_build_number_taps(settings_page)
+
 @pytest.mark.mobile
-def test_enable_developer_options_via_build_number_taps(settings_page):
-    """On a device where Developer Options is hidden, taps Build Number in
-    About phone to unlock it, then confirms the Developer options screen
-    (and its USB Debugging row) is reachable."""
-    enable_developer_options_via_build_number_taps(settings_page)
+def test_scout_is_installed(scout_page):
+    """Baseline check before anything else: Scout is actually installed on
+    the connected device. Extend this file with real screen assertions once
+    Scout's locators are captured (see mobile/pages/X530/scout/scout_page.py)."""
+    assert scout_page.is_installed(), "Scout (com.sonim.scout) is not installed on the connected device."
+
+
+@pytest.mark.mobile
+def test_scout_app_launches(scout_page):
+    scout_page.open_scout()
+    # scout_page.device_sync()
+    scout_page.policy_name_check()

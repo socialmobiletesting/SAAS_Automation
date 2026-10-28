@@ -56,10 +56,30 @@ class MobileBasePage:
             log.info(f"Scrolled to and tapped: {description}")
             return element
 
+    def tap_uiautomator(self, uiautomator_selector: str, description: str):
+        """Tap an element located via a raw UiAutomator2 selector, without
+        scrolling first — use `tap_with_scroll` instead when the element
+        might be off-screen. Hardcodes `AppiumBy.ANDROID_UIAUTOMATOR` the
+        same way `find_with_scroll`/`tap_with_scroll` do, since that's the
+        only strategy this selector syntax is valid under."""
+        with allure.step(f"Tap (mobile): {description}"):
+            element = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, uiautomator_selector, description)
+            element.click()
+            log.info(f"Tapped: {description}")
+            return element
+
     def is_text_present(self, text: str) -> bool:
         try:
             self.driver.find_element(AppiumBy.ANDROID_UIAUTOMATOR, f'new UiSelector().text("{text}")')
             return True
+        except Exception:
+            return False
+
+    def is_element_present(self, uiautomator_selector: str) -> bool:
+        """Like `is_text_present`, but for an already-built UiAutomator2
+        selector (e.g. a resourceId lookup) instead of a plain text match."""
+        try:
+            return self.driver.find_element(AppiumBy.ANDROID_UIAUTOMATOR, uiautomator_selector).is_displayed()
         except Exception:
             return False
 
