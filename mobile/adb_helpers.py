@@ -103,3 +103,8 @@ class AdbClient:
 
         self.run("shell", "input", "keyevent", str(code))
         log.info(f"Sent keyevent '{key}' ({code}) to {self.device_id}")
+
+    def force_stop(self, package_name: str) -> None:
+        """Force-stop an app via `adb shell am force-stop <package_name>`."""
+        self.run("shell", "am", "force-stop", package_name)
+        log.info(f"Force-stopped '{package_name}' on {self.device_id}")

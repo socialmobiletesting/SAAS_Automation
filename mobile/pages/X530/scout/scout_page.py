@@ -7,7 +7,6 @@ is running on-device and its actual screen hierarchy is known.
 """
 
 from appium.webdriver.common.appiumby import AppiumBy
-
 from mobile.pages.mobile_base_page import MobileBasePage
 from utils.logger import get_logger
 
@@ -50,6 +49,7 @@ class ScoutPage(MobileBasePage):
         `am start -n <package>/<activity>` since the launch activity class
         name isn't known yet — this only needs the package name.
         """
+        self.adb.force_stop(SCOUT_PACKAGE)
         self.adb.run("shell", "monkey", "-p", SCOUT_PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
 
     def is_installed(self) -> bool:
@@ -91,9 +91,6 @@ class ScoutPage(MobileBasePage):
         # issue, not a wrong locator.
         log.info(f"DEBUG scout_information present immediately: {self.is_element_present(self.scout_information)}")
 
-        self.adb.press_key("dpad_right")
-        self.adb.press_key("dpad_right")
-        self.adb.press_key("dpad_right")
         self.tap_with_scroll(self.scout_information, "Clicks scout information")
         self.find_with_scroll(self.scout_information_policy_name, "Policy name is visible")
 
@@ -120,21 +117,33 @@ class ScoutPage(MobileBasePage):
         """Move left/right across the Setup / Utilities / Support tabs to
         land on `target_page`.
 
-        The distance between the current tab's index and the target tab's
-        index in `SCOUT_PAGE_ORDER` gives both the direction and the exact
-        press count in one go, e.g. setup -> support is 2x dpad_right,
-        support -> setup is 2x dpad_left.
+        The current tab's index vs. the target tab's index in
+        `SCOUT_PAGE_ORDER` gives the direction only (e.g. setup -> support
+        is dpad_right). Instead of trusting a computed press count, this
+        presses one step at a time (up to `max_presses`), checking the
+        current page after each press and stopping as soon as it matches
+        `target_page` — more tolerant of a press not landing cleanly.
         """
         assert target_page in self.SCOUT_PAGE_ORDER, f"Unknown Scout page: {target_page}"
 
         current_page = self.get_current_scout_menu()
+        if current_page == target_page:
+            return
 
         presses = self.SCOUT_PAGE_ORDER.index(target_page) - self.SCOUT_PAGE_ORDER.index(current_page)
         key = "dpad_right" if presses > 0 else "dpad_left"
         log.info(f"key to press: {key}")
 
-        for _ in range(abs(presses)):
+        max_presses = 5
+        for attempt in range(1, max_presses + 1):
             self.adb.press_key(key)
 
-        final_page = self.get_current_scout_menu()
-        assert final_page == target_page, f"Expected to land on '{target_page}' but found '{final_page}'"
+            current_page = self.get_current_scout_menu()
+            log.info(f"After press {attempt}/{max_presses}: current page is '{current_page}'")
+
+            if current_page == target_page:
+                break
+
+        assert current_page == target_page, (
+            f"Expected to land on '{target_page}' but found '{current_page}' after {max_presses} presses"
+        )

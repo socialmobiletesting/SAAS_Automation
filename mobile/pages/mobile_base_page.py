@@ -33,7 +33,7 @@ class MobileBasePage:
     def find(self, by: str, value: str):
         return self.driver.find_element(by, value)
 
-    def find_with_scroll(self, uiautomator_selector: str):
+    def find_with_scroll(self, uiautomator_selector: str, description: str | None = None):
         """Scroll a scrollable container until the given UiSelector is
         visible and return it, without tapping it."""
         scrollable_selector = (
