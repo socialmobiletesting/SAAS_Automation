@@ -74,6 +74,7 @@ class Settings:
     screenshot_dir: str = field(default_factory=lambda: os.getenv("SCREENSHOT_DIR", "reports/screenshots"))
     trace_dir: str = field(default_factory=lambda: os.getenv("TRACE_DIR", "reports/traces"))
     log_dir: str = field(default_factory=lambda: os.getenv("LOG_DIR", "reports/logs"))
+    udid: str = field(default_factory=lambda: os.getenv("MOBILE_UDID", ""))
 
 
 settings = Settings()

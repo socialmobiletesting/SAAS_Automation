@@ -15,3 +15,8 @@ class DashboardPage(BasePage):
 
     def open_management(self) -> None:
         self.menu.open_management()
+
+    
+
+
+

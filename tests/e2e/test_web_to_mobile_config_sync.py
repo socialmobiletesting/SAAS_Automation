@@ -19,7 +19,7 @@ import pytest
 
 from config import settings
 from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled, enable_developer_options_via_build_number_taps
-from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component
+from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component, navigate_devices_dashboard_search_serial_number
 
 
 @allure.feature("Web-to-Mobile Config Sync")
@@ -40,3 +40,17 @@ def test_usb_debugging_config_syncs_to_device(logged_in_page, settings_page):
     with allure.step("Validate the pushed config landed on the connected device"):
         # assert_developer_options_and_usb_debugging_enabled(settings_page)
         enable_developer_options_via_build_number_taps(settings_page)
+
+def test_policy_sync_check(logged_in_page, settings_page):
+    component_name = settings.test_data.e2e_test_component_name
+    policy_name = settings.test_data.e2e_test_policy_name
+    device_serial_number = settings.udid
+
+    with allure.step("Policy sync happened from web portal"):
+        navigate_devices_dashboard_search_serial_number(settings_page, device_serial_number)
+
+
+
+
+
+

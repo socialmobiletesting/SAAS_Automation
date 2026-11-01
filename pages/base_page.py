@@ -20,6 +20,7 @@ class BasePage:
         self.page = page
         self.timeout = settings.web.action_timeout_ms
         self.nav_timeout = settings.web.navigation_timeout_ms
+        self.search_input = page.locator("input[placeholder='Search']")
 
     # -- navigation -----------------------------------------------------
     def goto(self, url: str) -> None:
@@ -49,6 +50,10 @@ class BasePage:
         with allure.step(f"Verify visible: {description}"):
             expect(locator).to_be_visible(timeout=self.timeout)
             log.info(f"Verified visible: {description}")
+
+    def search(self, value: str, description: str = "search box") -> None:
+        """Fill the shared table-filter search box (name, IMEI/UDID, etc.)."""
+        self.fill(self.search_input, value, description)
 
     def toggle_switch_on(self, container: Locator, description: str) -> None:
         """Click a `role=switch` element inside `container` only if it is
@@ -84,3 +89,6 @@ class BasePage:
         allure.attach.file(path, name=name, attachment_type=allure.attachment_type.PNG)
         log.info(f"Screenshot saved: {path}")
         return path
+
+
+

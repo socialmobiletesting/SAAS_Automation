@@ -45,7 +45,8 @@ class PolicyComponentsPage(BasePage):
         # self.fill(self.search_input, name, "component search box")
 
     def search_security_component_name(self, name: str) -> None:
-        self.fill(self.search_input, name, "component search box")
+        # self.fill(self.search_input, name, "component search box")
+        self.search(name, "component search box")
 
     def open_component_for_configuration(self, name: str) -> None:
         row = self.page.locator(f"//tr[.//td[@title='{name}']]")
