@@ -67,7 +67,7 @@ def test_check_policy_version_matches(logged_in_page):
 
                 create_policy_and_assign_security_component(logged_in_page, policy_name, component_name)
                 time.sleep(5)
-                navigate_devices_dashboard_search_serial_number(logged_in_page, device_serial_number)
+                navigate_devices_dashboard_search_serial_number(logged_in_page, device_serial_number, policy_name)
 
 
 

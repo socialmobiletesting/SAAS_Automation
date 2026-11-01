@@ -21,6 +21,7 @@ class BasePage:
         self.timeout = settings.web.action_timeout_ms
         self.nav_timeout = settings.web.navigation_timeout_ms
         self.search_input = page.locator("input[placeholder='Search']")
+        self.update_button = page.get_by_role("button", name="Update")
 
     # -- navigation -----------------------------------------------------
     def goto(self, url: str) -> None:

@@ -70,7 +70,7 @@ def create_policy_and_assign_security_component(page, policy_name: str, componen
     policies_page.attach_custom_security_component(component_name)
     return policies_page
 
-def navigate_devices_dashboard_search_serial_number(page, device_serial_number: str) -> DevicesPage:
+def navigate_devices_dashboard_search_serial_number(page, device_serial_number: str, policy_name: str) -> DevicesPage:
     side_bar_menu = SidebarMenu(page)
     side_bar_menu.open_devices()
 
@@ -78,7 +78,7 @@ def navigate_devices_dashboard_search_serial_number(page, device_serial_number: 
     device_page.verify_loaded()
     device_page.search(device_serial_number, "device dashboard search box")
     device_page.verify_device_search_result(device_serial_number)
-    device_page.change_device_policy(device_serial_number, policy_name=str)
+    device_page.change_device_policy(device_serial_number, policy_name=policy_name)
     return device_page
 
 

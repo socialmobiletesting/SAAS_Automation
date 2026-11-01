@@ -50,6 +50,9 @@ class DevicesPage(BasePage):
         self.click(self.dropdown_menu_change_policy, "Select dropdown")
         self.screenshot("policies list")
 
-        selected_policy = self.page.locator(f"//span[text()='{policy_name}']")
+        print(f"policy_name: {policy_name!r}")
+        selected_policy = self.page.locator(f"//span[normalize-space()='{policy_name}']")
+        print(f"selected_policy count: {selected_policy.count()}")
+
         self.click(selected_policy, f"'{selected_policy}' from the policy dropdown")
         self.click(self.update_button, "Update button")
