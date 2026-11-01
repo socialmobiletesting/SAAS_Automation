@@ -3,6 +3,7 @@ import time
 import allure
 import pytest
 
+from config import settings
 from flows.mobile_flows import enable_developer_options_via_build_number_taps
 
 
@@ -41,10 +42,12 @@ def test_scout_is_installed(scout_page):
 
 @pytest.mark.mobile
 def test_scout_app_launches(scout_page):
+    policy_name = settings.test_data.web_test_policy_name
+
     scout_page.open_scout()
     scout_page.device_sync()
-    time.sleep(1)
+    time.sleep(3)
 
     scout_page.navigate_to_scout_menu("support")
     time.sleep(1)
-    # scout_page.policy_name_check()
+    scout_page.policy_name_check(policy_name)

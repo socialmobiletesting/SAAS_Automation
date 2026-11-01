@@ -73,8 +73,8 @@ class ScoutPage(MobileBasePage):
         self.tap_uiautomator(self.scout_user_sync, "Sync")
         
 
-    def policy_name_check(self) -> None:
-        policy_name_value_expected = "test dub"
+    def policy_name_check(self, policy_name) -> None:
+        # policy_name_value_expected = "test dub"
 
         assert self.is_element_present(self.scout_support_tab), "Scout Support option not visible"
         # self.tap(AppiumBy.ANDROID_UIAUTOMATOR, self.scout_support_tab, "On scout support page")
@@ -96,14 +96,13 @@ class ScoutPage(MobileBasePage):
         self.adb.press_key("dpad_right")
         self.tap_with_scroll(self.scout_information, "Clicks scout information")
         self.find_with_scroll(self.scout_information_policy_name, "Policy name is visible")
-        """
-        policy_name = self.find_with_scroll(self.scout_information_policy_name_value)
-        policy_name_value = policy_name.text
-        log.info(f"Policy name populating: {policy_name_value}")
-        # assert policy_name_value == policy_name_value_expected, (
-        #     f"Expected policy name '{policy_name_value_expected}' but found '{policy_name_value}'"
-        # )
-        """
+
+        policy_name_element = self.find_with_scroll(self.scout_information_policy_name_value)
+        actual_policy_name = policy_name_element.text
+        log.info(f"Policy name populating: {actual_policy_name}")
+        assert actual_policy_name == policy_name, (
+            f"Expected policy name '{policy_name}' but found '{actual_policy_name}'"
+        )
 
     def get_current_scout_menu(self) -> str:
         """Identify which Scout home tab (Setup, Utilities, or Support) is
