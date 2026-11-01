@@ -17,6 +17,10 @@ SCOUT_PACKAGE = "com.sonim.scout"
 
 
 class ScoutPage(MobileBasePage):
+    # Left-to-right order of the Scout home tabs. dpad_right moves toward
+    # the end of this list, dpad_left moves toward the start.
+    SCOUT_PAGE_ORDER = ["setup", "utilities", "support"]
+
     def __init__(self, driver, device_id: str):
         super().__init__(driver, device_id)
         self.scout_user_sync = 'new UiSelector().text("Sync")'
@@ -26,6 +30,14 @@ class ScoutPage(MobileBasePage):
         self.scout_information_policy_name = 'new UiSelector().text("Policy Name")'
         # self.scout_information_policy_name_sibling = "//android.widget.TextView[@text='Policy Name']/following-sibling::android.widget.TextView"
         self.scout_information_policy_name_value = 'new UiSelector().resourceId("com.sonim.scout:id/tvIotPolicyName")'
+        
+        # Unique reference locators used only to identify which Scout home
+        # tab (Setup / Utilities / Support) is currently on screen — each
+        # text is unique to its tab, so whichever one is present tells you
+        # where you are.
+        self.scout_setup_menu_ref = 'new UiSelector().text("SafeGuard")'
+        self.scout_utilities_menu_ref = 'new UiSelector().text("Contact Transfer")'
+        self.scout_support_menu_ref = 'new UiSelector().text("Remote Support")'
 
         # Locators (UiAutomator2 selectors) — fill in as real screens/options
         # are captured. e.g. self.some_option = 'new UiSelector().text("Some Option")'
@@ -59,6 +71,7 @@ class ScoutPage(MobileBasePage):
         # blind or silently skipping.
         assert self.is_text_present("Sync"), "Sync option is not visible"
         self.tap_uiautomator(self.scout_user_sync, "Sync")
+        
 
     def policy_name_check(self) -> None:
         policy_name_value_expected = "test dub"
@@ -83,12 +96,46 @@ class ScoutPage(MobileBasePage):
         self.adb.press_key("dpad_right")
         self.tap_with_scroll(self.scout_information, "Clicks scout information")
         self.find_with_scroll(self.scout_information_policy_name, "Policy name is visible")
-
+        """
         policy_name = self.find_with_scroll(self.scout_information_policy_name_value)
         policy_name_value = policy_name.text
         log.info(f"Policy name populating: {policy_name_value}")
         # assert policy_name_value == policy_name_value_expected, (
         #     f"Expected policy name '{policy_name_value_expected}' but found '{policy_name_value}'"
         # )
+        """
 
+    def get_current_scout_menu(self) -> str:
+        """Identify which Scout home tab (Setup, Utilities, or Support) is
+        currently displayed, using each tab's unique reference element."""
+        if self.is_element_present(self.scout_setup_menu_ref):
+            return "setup"
+        if self.is_element_present(self.scout_utilities_menu_ref):
+            return "utilities"
+        if self.is_element_present(self.scout_support_menu_ref):
+            return "support"
 
+        raise AssertionError("Could not determine which Scout page is currently displayed")
+
+    def navigate_to_scout_menu(self, target_page: str) -> None:
+        """Move left/right across the Setup / Utilities / Support tabs to
+        land on `target_page`.
+
+        The distance between the current tab's index and the target tab's
+        index in `SCOUT_PAGE_ORDER` gives both the direction and the exact
+        press count in one go, e.g. setup -> support is 2x dpad_right,
+        support -> setup is 2x dpad_left.
+        """
+        assert target_page in self.SCOUT_PAGE_ORDER, f"Unknown Scout page: {target_page}"
+
+        current_page = self.get_current_scout_menu()
+
+        presses = self.SCOUT_PAGE_ORDER.index(target_page) - self.SCOUT_PAGE_ORDER.index(current_page)
+        key = "dpad_right" if presses > 0 else "dpad_left"
+        log.info(f"key to press: {key}")
+
+        for _ in range(abs(presses)):
+            self.adb.press_key(key)
+
+        final_page = self.get_current_scout_menu()
+        assert final_page == target_page, f"Expected to land on '{target_page}' but found '{final_page}'"

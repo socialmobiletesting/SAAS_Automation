@@ -1,3 +1,5 @@
+import time
+
 import allure
 import pytest
 
@@ -40,5 +42,9 @@ def test_scout_is_installed(scout_page):
 @pytest.mark.mobile
 def test_scout_app_launches(scout_page):
     scout_page.open_scout()
-    # scout_page.device_sync()
-    scout_page.policy_name_check()
+    scout_page.device_sync()
+    time.sleep(1)
+
+    scout_page.navigate_to_scout_menu("support")
+    time.sleep(1)
+    # scout_page.policy_name_check()

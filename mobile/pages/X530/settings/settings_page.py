@@ -69,3 +69,5 @@ class SettingsPage(MobileBasePage):
 
     def is_usb_debugging_enabled(self) -> bool:
         return self.adb.is_usb_debugging_enabled()
+
+
