@@ -77,3 +77,6 @@ class PolicyComponentsPage(BasePage):
         self.screenshot("usb_debugging_allow_user_change")
 
         self.click(self.update_button, "Update button")
+
+    def disable_usb_Connection_Settings(self) -> None:
+        
