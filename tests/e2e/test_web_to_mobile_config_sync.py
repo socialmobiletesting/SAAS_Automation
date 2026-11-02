@@ -26,7 +26,7 @@ from flows.web_flows import create_and_open_security_component, navigate_to_feat
 @allure.feature("Policy sync with DUT")
 @allure.story("Security Component — Developer Options enabled & verify in DUT")
 # @pytest.mark.regression
-@pytest.mark.web
+# @pytest.mark.web
 @pytest.mark.e2e
 def test_check_policy_version_matches(logged_in_page):
         component_name = settings.test_data.web_test_component_name

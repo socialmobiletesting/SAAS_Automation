@@ -79,4 +79,5 @@ class PolicyComponentsPage(BasePage):
         self.click(self.update_button, "Update button")
 
     def disable_usb_Connection_Settings(self) -> None:
-        
+        pass
+
