@@ -25,6 +25,10 @@ class PolicyComponentsPage(BasePage):
             "developerOptionsSettings.usbDebuggingSettings.allowUserToChange"
         )
         self.update_button = page.get_by_role("button", name="Update")
+        self.usb_connection_settings = page.get_by_text("USB Connection Settings", exact=True)
+        self.usb_connection_enable_by_default = page.get_by_test_id("usbConnectionSettings.enableByDefault")
+        self.usb_connection_allow_user_to_change = page.get_by_test_id("usbConnectionSettings.allowUserToChange") 
+
         self.menu = SidebarMenu(page)
 
     def verify_loaded(self) -> "PolicyComponentsPage":
@@ -76,8 +80,15 @@ class PolicyComponentsPage(BasePage):
         self.check_if_unchecked(self.usb_allow_user_to_change, "USB Debugging 'Allow user to change'")
         self.screenshot("usb_debugging_allow_user_change")
 
+        self.expect_visible(self.usb_connection_settings, "USB Connection Settings")
+        self.toggle_switch_off(self.usb_connection_enable_by_default, "USB Connection Settings disabled")
+        self.uncheck_if_checked(self.usb_connection_allow_user_to_change, "USB Connection Settings change allowed")
+
+
         self.click(self.update_button, "Update button")
 
-    def disable_usb_Connection_Settings(self) -> None:
-        pass
-
+    # def disable_usb_connection_settings(self) -> None:
+    #     self.expect_visible(self.usb_connection_settings, "USB Connection Settings")
+    #     self.toggle_switch_off(self.usb_connection_settings, "USB Connection Settings disabled")
+    #     self.uncheck_if_checked(self.usb_connection_enable_by_default, "USB Connection Settings change allowed")
+   

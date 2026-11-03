@@ -85,6 +85,35 @@ class BasePage:
         else:
             log.info(f"{description}: already checked — no action needed.")
 
+    def toggle_switch_off(self, container: Locator, description: str) -> None:
+        """Click a `role=switch` element inside `container` only if it is
+        currently `aria-checked=true`. Idempotent — safe to call regardless
+        of current state."""
+        switch = container.locator("[role='switch']")
+        container.scroll_into_view_if_needed()
+        expect(switch).to_be_visible(timeout=self.timeout)
+
+        if switch.get_attribute("aria-checked") == "true":
+            switch.click()
+            expect(switch).to_have_attribute("aria-checked", "false", timeout=self.timeout)
+            log.info(f"{description}: was ON — toggled OFF.")
+        else:
+            log.info(f"{description}: already OFF — no action needed.")
+
+    def uncheck_if_checked(self, container: Locator, description: str) -> None:
+        """Click a custom checkbox-like element inside `container` only if
+        its `_checked_` state class is present. Idempotent."""
+        clickable = container.locator("span[tabindex='0']")
+        container.scroll_into_view_if_needed()
+        expect(clickable).to_be_visible(timeout=self.timeout)
+
+        checked_icon = container.locator("span[class*='_checked_']")
+        if checked_icon.count() > 0:
+            clickable.click()
+            log.info(f"{description}: was checked — now unchecked.")
+        else:
+            log.info(f"{description}: already unchecked — no action needed.")
+
     def screenshot(self, name: str) -> str:
         path = capture(self.page, name)
         allure.attach.file(path, name=name, attachment_type=allure.attachment_type.PNG)
