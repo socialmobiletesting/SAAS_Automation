@@ -69,12 +69,3 @@ def test_check_policy_version_matches(logged_in_page):
                 time.sleep(5)
                 navigate_devices_dashboard_search_serial_number(logged_in_page, device_serial_number, policy_name)
 
-
-
-# def test_policy_sync_check(logged_in_page, settings_page):
-#     component_name = settings.test_data.e2e_test_component_name
-#     policy_name = settings.test_data.e2e_test_policy_name
-#     device_serial_number = settings.udid
-
-#     with allure.step("Policy sync happened from web portal"):
-#         navigate_devices_dashboard_search_serial_number(settings_page, device_serial_number)

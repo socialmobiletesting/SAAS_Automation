@@ -28,7 +28,7 @@ from flows.web_flows import create_and_open_security_component, navigate_to_feat
 # @pytest.mark.regression
 # @pytest.mark.web
 @pytest.mark.e2e
-def test_check_policy_version_matches(logged_in_page):
+def test_check_policy_version_matches(logged_in_page, scout_page):
         component_name = settings.test_data.web_test_component_name
         policy_name = settings.test_data.web_test_policy_name
         device_serial_number = settings.udid
@@ -43,33 +43,11 @@ def test_check_policy_version_matches(logged_in_page):
                 time.sleep(5)
                 navigate_devices_dashboard_search_serial_number(logged_in_page, device_serial_number, policy_name)
 
-
-@allure.feature("Scout Policy Sync")
-@allure.story("Scout policy name pushed from portal reflects on device")
-@pytest.mark.e2e
-@pytest.mark.mobile
-def test_scout_app_launches(scout_page):
-    policy_name = settings.test_data.web_test_policy_name
-
-    with allure.step("Policy name check in scout information"):
-        scout_page.open_scout()
-        scout_page.device_sync()
-        scout_page.navigate_to_scout_menu("support")
-        scout_page.policy_name_check(policy_name)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+        with allure.step("Policy name check in scout information"):
+                scout_page.open_scout()
+                scout_page.device_sync()
+                scout_page.navigate_to_scout_menu("support")
+                scout_page.policy_name_check(policy_name)
 
 
 
