@@ -147,3 +147,14 @@ class ScoutPage(MobileBasePage):
         assert current_page == target_page, (
             f"Expected to land on '{target_page}' but found '{current_page}' after {max_presses} presses"
         )
+
+    def kiosk_view_design(self):
+        """
+        Step-1: Validate your device kiosk mode label set as custom
+        Step-2: Validate your device kiosk mode label set as no label
+        Step-3: Validate your device kiosk mode label set as IMEI
+        Step-4: Validate your device kiosk mode label set as CLOUD Device Name
+        """
+        
+        pass
+

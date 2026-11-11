@@ -26,4 +26,5 @@ def test_scout_app_launches(scout_page):
     scout_page.open_scout()
     scout_page.device_sync()
     scout_page.navigate_to_scout_menu("support")
+    scout_page.scout_information_policy_version()
     scout_page.policy_name_check(policy_name)

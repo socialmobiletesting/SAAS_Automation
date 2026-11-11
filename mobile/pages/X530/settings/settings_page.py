@@ -28,6 +28,7 @@ class SettingsPage(MobileBasePage):
         self.developer_options = 'new UiSelector().text("Developer options")'
         self.usb_debugging = 'new UiSelector().text("USB debugging")'
 
+
     # -- Settings app navigation ------------------------------------------
     def open_settings(self) -> None:
         """Launch the Android Settings app at its home screen."""
@@ -69,5 +70,13 @@ class SettingsPage(MobileBasePage):
 
     def is_usb_debugging_enabled(self) -> bool:
         return self.adb.is_usb_debugging_enabled()
+
+    def open_connection_option(self):
+        """
+        Step-1:
+        Step-2:
+        """
+        pass
+
 
 
