@@ -27,3 +27,22 @@ def test_scout_app_launches(scout_page):
     scout_page.device_sync()
     scout_page.navigate_to_scout_menu("support")
     scout_page.policy_name_check(policy_name)
+
+@pytest.mark.mobile
+def test_ensure_user_should_able_to_access_sonim_scout_application_from_main_menu(scout_page):
+    """
+    Test Steps:
+            1.Go to device's main menu.
+            2.Open Sonim SCOUT and observe.
+    Expected Results:
+            1.Sonim SCOUT application should launch successfully and following tabs should be present:
+            Setup
+            Utilities 
+            Support
+            2. All the tabs should be accessible.
+    """
+    # with allure.step("Ensure_user_should_able_to_access_sonim_scout_application_from_main_menu"):
+    scout_page.open_scout()
+    scout_page.navigate_to_scout_menu("setup")
+    scout_page.navigate_to_scout_menu("utilities")
+    scout_page.navigate_to_scout_menu("support")

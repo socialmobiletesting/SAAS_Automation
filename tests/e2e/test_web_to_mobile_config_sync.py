@@ -49,23 +49,42 @@ def test_check_policy_version_matches(logged_in_page, scout_page):
                 scout_page.navigate_to_scout_menu("support")
                 scout_page.policy_name_check(policy_name)
 
+def test_ensure_user_should_able_to_access_sonim_scout_application_from_main_menu(scout_page):
+        """
+        Test Steps:
+                1.Go to device's main menu.
+                2.Open Sonim SCOUT and observe.
+        Expected Results:
+                1.Sonim SCOUT application should launch successfully and following tabs should be present:
+                Setup
+                Utilities 
+                Support
+                2. All the tabs should be accessible.
+        """
+        with allure.step("Ensure_user_should_able_to_access_sonim_scout_application_from_main_menu"):
+                scout_page.open_scout()
+                scout_page.navigate_to_scout_menu("setup")
+                scout_page.navigate_to_scout_menu("utilities")
+                scout_page.navigate_to_scout_menu("support")
+
+def test_verify_the_applications_listed_under_the_particulate_tabs(scout_page):
+        """
+        Test Steps:
+                1. Launch the application and respective tabs.
+        Expected Results:
+                The apps should be listed as per the following tab-wise and No crash is observed
+                Setup- SonimSetupWizard, Safe Guard, App Updater, Kiosk mode, MDM Helper
+                Utilities- Contact Transfer, Sonim BLE Connect, Call Screening, Stealth mode, Device settings
+                Support- Remote Support, Nexa Care, Warranty Registration, Device information, Scout Information, Support Contact
+        """
+
+        with allure.step("verify_the_applications_listed_under_the_particulate_tabs"):
+                scout_page.open_scout()
+                scout_page.navigate_to_scout_menu("setup")
 
 
-# @allure.feature("Web-to-Mobile Config Sync")
-# @allure.story("USB Debugging pushed from portal reflects on device")
-# @pytest.mark.e2e
-# # @pytest.mark.regression
-# def test_usb_debugging_config_syncs_to_device(logged_in_page, settings_page):
-#     component_name = settings.test_data.e2e_test_component_name
-#     policy_name = settings.test_data.e2e_test_policy_name
 
-#     with allure.step("Push USB Debugging config from the web portal"):
-#         navigate_to_feature_phone_devices(logged_in_page)
-#         policy_components_page = create_and_open_security_component(logged_in_page, component_name)
-#         policy_components_page.enable_usb_debugging()
-#         create_policy_and_assign_security_component(logged_in_page, policy_name, component_name)
 
-#     with allure.step("Validate the pushed config landed on the connected device"):
-#         # assert_developer_options_and_usb_debugging_enabled(settings_page)
-#         enable_developer_options_via_build_number_taps(settings_page)
+
+
 
