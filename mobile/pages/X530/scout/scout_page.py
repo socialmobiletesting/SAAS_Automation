@@ -34,9 +34,29 @@ class ScoutPage(MobileBasePage):
         # tab (Setup / Utilities / Support) is currently on screen — each
         # text is unique to its tab, so whichever one is present tells you
         # where you are.
-        self.scout_setup_menu_ref = 'new UiSelector().text("SafeGuard")'
-        self.scout_utilities_menu_ref = 'new UiSelector().text("Contact Transfer")'
-        self.scout_support_menu_ref = 'new UiSelector().text("Remote Support")'
+        # self.scout_setup_menu_ref = 'new UiSelector().text("SafeGuard")'
+        # self.scout_utilities_menu_ref = 'new UiSelector().text("Contact Transfer")'
+        # self.scout_support_menu_ref = 'new UiSelector().text("Remote Support")'
+        self.scout_setup_safeguard_option = 'new UiSelector().text("SafeGuard")'
+        self.scout_setup_appupdater_option = 'new UiSelector().text("App Updater")'
+        self.scout_setup_kiosk_option = 'new UiSelector().text("Kiosk Mode")'
+        self.scout_setup_mdmhelper_option = 'new UiSelector().text("MDM Helper")'
+        self.scout_utilities_contacttransfer_option ='new UiSelector().text("Contact Transfer")'
+        self.scout_utilities_nexableconnect_option = 'new UiSelector().text("NEXA BLE Connect")'
+        self.scout_utilities_callscreening_option = 'new UiSelector().text("Call Screening")'
+        self.scout_utilities_stealthmode_option = 'new UiSelector().text("Stealth Mode")'
+        self.scout_utilities_devicesettings_option = 'new UiSelector().text("Device Settings")'
+        self.scout_utilities_repeatnotifications_option = 'new UiSelector().text("Repeat Notifications")'
+        self.scout_utilities_usbcconnect_option = 'new UiSelector().text("USB-C Connect")'
+        self.scout_utilities_messages_option = 'new UiSelector().text("Messages")'
+        self.scout_support_remotesupport_option = 'new UiSelector().text("Remote Support")'
+        self.scout_support_nexacare_option = 'new UiSelector().text("NEXA Care")'
+        self.scout_support_warranty_registration_option = 'new UiSelector().text("Warranty Registration")'
+        self.scout_support_srlc_option = 'new UiSelector().text("Remote Log Capture")'
+        self.scout_support_deviceinformation_option = 'new UiSelector().text("Device Information")'
+        self.scout_support_scoutinformation_option = 'new UiSelector().text("SCOUT Information")'
+        self.scout_support_supportcontact_option = 'new UiSelector().text("Support Contact")'
+
 
         # Locators (UiAutomator2 selectors) — fill in as real screens/options
         # are captured. e.g. self.some_option = 'new UiSelector().text("Some Option")'
@@ -104,13 +124,13 @@ class ScoutPage(MobileBasePage):
     def get_current_scout_menu(self) -> str:
         """Identify which Scout home tab (Setup, Utilities, or Support) is
         currently displayed, using each tab's unique reference element."""
-        if self.is_element_present(self.scout_setup_menu_ref):
-            return "setup"
-        if self.is_element_present(self.scout_utilities_menu_ref):
-            return "utilities"
-        if self.is_element_present(self.scout_support_menu_ref):
-            return "support"
 
+        if self.is_element_present(self.scout_setup_safeguard_option) or self.is_element_present(self.scout_setup_mdmhelper_option):
+            return "setup"
+        if self.is_element_present(self.scout_utilities_contacttransfer_option) or self.is_element_present(self.scout_utilities_messages_option) or self.is_element_present(self.scout_utilities_usbcconnect_option):
+            return "utilities"
+        if self.is_element_present(self.scout_support_remotesupport_option) or self.is_element_present(self.scout_support_supportcontact_option):
+            return "support"
         raise AssertionError("Could not determine which Scout page is currently displayed")
 
     def navigate_to_scout_menu(self, target_page: str) -> None:
@@ -147,6 +167,105 @@ class ScoutPage(MobileBasePage):
         assert current_page == target_page, (
             f"Expected to land on '{target_page}' but found '{current_page}' after {max_presses} presses"
         )
+
+    ############ -- SafeGuard methods -- #############
+    def scout_setup_safeguard_option_available(self):
+        assert self.find_with_scroll(self.scout_setup_safeguard_option, "Scout Safeguard option not visible")
+        log.info(f"DEBUG safeguard_information present immediately: {self.is_element_present(self.scout_setup_safeguard_option)}")
+
+    ############ -- AppUpdater methods -- #############
+    def scout_setup_appupdater_option_available(self):
+        assert self.find_with_scroll(self.scout_setup_appupdater_option, "Scout AppUpdater option not visible")
+        log.info(f"DEBUG appupdater_information present immediately: {self.is_element_present(self.scout_setup_appupdater_option)}")
+
+    ############ -- Kiosk methods -- #############
+    def scout_setup_kiosk_option_available(self):
+        assert self.find_with_scroll(self.scout_setup_kiosk_option, "Scout Kiosk option not visible")
+        log.info(f"DEBUG kiosk_information present immediately: {self.is_element_present(self.scout_setup_kiosk_option)}")
+
+    ############ -- MDM Helper methods -- #############
+    def scout_setup_mdmhelper_option_available(self):
+        assert self.find_with_scroll(self.scout_setup_mdmhelper_option, "Scout Kiosk option not visible")
+        log.info(f"DEBUG mdmhelper_information present immediately: {self.is_element_present(self.scout_setup_mdmhelper_option)}")
+
+    ############ -- Contact Transfer methods -- #############
+    def scout_utilities_contacttransfer_option_available(self):
+        assert self.find_with_scroll(self.scout_utilities_contacttransfer_option, "Scout Contact Transfer option not visible")
+        log.info(f"DEBUG contacttransfer_information present immediately: {self.is_element_present(self.scout_utilities_contacttransfer_option)}")
+
+    ############ -- NEXA BLE Connect methods -- #############
+    def scout_utilities_nexableconnect_option_available(self):
+        assert self.find_with_scroll(self.scout_utilities_nexableconnect_option, "Scout NEXA BLE Connect option not visible")
+        log.info(f"DEBUG nexableconnect_information present immediately: {self.is_element_present(self.scout_utilities_nexableconnect_option)}")
+
+    ############ -- Call Screening methods -- #############
+    def scout_utilities_callscreening_option_available(self):
+        assert self.find_with_scroll(self.scout_utilities_callscreening_option, "Scout Call Screening option not visible")
+        log.info(f"DEBUG callscreening_information present immediately: {self.is_element_present(self.scout_utilities_callscreening_option)}")
+
+    ############ -- Stealth Mode methods -- #############
+    def scout_utilities_stealthmode_option_available(self):
+        assert self.find_with_scroll(self.scout_utilities_stealthmode_option, "Scout Stealth Mode option not visible")
+        log.info(f"DEBUG stealthmode_information present immediately: {self.is_element_present(self.scout_utilities_stealthmode_option)}")
+
+    ############ -- Device Settings methods -- #############
+    def scout_utilities_devicesettings_option_available(self):
+        assert self.find_with_scroll(self.scout_utilities_devicesettings_option, "Scout Device Settings option not visible")
+        log.info(f"DEBUG devicesettings_information present immediately: {self.is_element_present(self.scout_utilities_devicesettings_option)}")
+
+    ############ -- Repeat Notifications methods -- #############
+    def scout_utilities_repeatnotifications_option_available(self):
+        assert self.find_with_scroll(self.scout_utilities_repeatnotifications_option, "Scout Repeat Notifications option not visible")
+        log.info(f"DEBUG repeatnotifications_information present immediately: {self.is_element_present(self.scout_utilities_repeatnotifications_option)}")
+
+    ############ -- USB-C Connect methods -- #############
+    def scout_utilities_usbcconnect_option_available(self):
+        assert self.find_with_scroll(self.scout_utilities_usbcconnect_option, "Scout USB-C Connect option not visible")
+        log.info(f"DEBUG usbcconnect_information present immediately: {self.is_element_present(self.scout_utilities_usbcconnect_option)}")
+
+    ############ -- Messages methods -- #############
+    """
+    This option not scrollable by appium driver, need to debug
+    """
+    # def scout_utilities_messages_option_available(self):
+    #     assert self.find_with_scroll(self.scout_utilities_messages_option, "Scout Messages option not visible")
+    #     log.info(f"DEBUG messages_information present immediately: {self.is_element_present(self.scout_utilities_messages_option)}")
+
+    ############ -- Remote Support methods -- #############
+    def scout_support_remotesupport_option_available(self):
+        assert self.find_with_scroll(self.scout_support_remotesupport_option, "Scout Remote Support option not visible")
+        log.info(f"DEBUG remotesupport_information present immediately: {self.is_element_present(self.scout_support_remotesupport_option)}")
+
+    ############ -- NEXA Care methods -- #############
+    def scout_support_nexacare_option_available(self):
+        assert self.find_with_scroll(self.scout_support_nexacare_option, "Scout NEXA Care option not visible")
+        log.info(f"DEBUG nexacare_information present immediately: {self.is_element_present(self.scout_support_nexacare_option)}")
+
+    ############ -- Warranty Registration methods -- #############
+    def scout_support_warranty_registration_option_available(self):
+        assert self.find_with_scroll(self.scout_support_warranty_registration_option, "Scout Warranty Registration option not visible")
+        log.info(f"DEBUG warranty_registration_information present immediately: {self.is_element_present(self.scout_support_warranty_registration_option)}")
+
+    ############ -- Remote Log Capture methods -- #############
+    def scout_support_srlc_option_available(self):
+        assert self.find_with_scroll(self.scout_support_srlc_option, "Scout Remote Log Capture option not visible")
+        log.info(f"DEBUG srlc_information present immediately: {self.is_element_present(self.scout_support_srlc_option)}")
+
+    ############ -- Device Information methods -- #############
+    def scout_support_deviceinformation_option_available(self):
+        assert self.find_with_scroll(self.scout_support_deviceinformation_option, "Scout Device Information option not visible")
+        log.info(f"DEBUG deviceinformation_information present immediately: {self.is_element_present(self.scout_support_deviceinformation_option)}")
+
+    ############ -- SCOUT Information methods -- #############
+    def scout_support_scoutinformation_option_available(self):
+        assert self.find_with_scroll(self.scout_support_scoutinformation_option, "Scout SCOUT Information option not visible")
+        log.info(f"DEBUG scoutinformation_information present immediately: {self.is_element_present(self.scout_support_scoutinformation_option)}")
+
+    ############ -- Support Contact methods -- #############
+    def scout_support_supportcontact_option_available(self):
+        assert self.find_with_scroll(self.scout_support_supportcontact_option, "Scout Support Contact option not visible")
+        log.info(f"DEBUG supportcontact_information present immediately: {self.is_element_present(self.scout_support_supportcontact_option)}")
+
 
     def kiosk_view_design(self):
         """
