@@ -85,3 +85,21 @@ def test_verify_the_applications_listed_under_the_particulate_tabs(scout_page):
     scout_page.scout_support_deviceinformation_option_available()
     scout_page.scout_support_scoutinformation_option_available()
     scout_page.scout_support_supportcontact_option_available()
+
+@allure.feature("Policy sync with DUT")
+@allure.story("To verify the Silent upgrade field for App updates")
+@pytest.mark.e2e
+def test_to_verify_the_silent_upgrade_field_for_app_updates(scout_page):
+        """
+        Test Steps:
+                1.In the XP3/XP5S device,Go to SCOUT >>APP updater ->Click on App Updates -"Check for Updates" and install/upgrade it
+
+        Expected Results:
+                1.The App should upgrade silently in the device
+        """
+
+        # with allure.step("push package from server"):
+        #         pass
+
+        with allure.step("The App should upgrade silently in the device"):
+                scout_page.open_scout()

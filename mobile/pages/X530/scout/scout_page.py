@@ -178,6 +178,8 @@ class ScoutPage(MobileBasePage):
         assert self.find_with_scroll(self.scout_setup_appupdater_option, "Scout AppUpdater option not visible")
         log.info(f"DEBUG appupdater_information present immediately: {self.is_element_present(self.scout_setup_appupdater_option)}")
 
+    
+
     ############ -- Kiosk methods -- #############
     def scout_setup_kiosk_option_available(self):
         assert self.find_with_scroll(self.scout_setup_kiosk_option, "Scout Kiosk option not visible")
