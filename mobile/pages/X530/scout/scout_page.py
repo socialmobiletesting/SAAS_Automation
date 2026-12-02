@@ -6,6 +6,10 @@ are placeholders — capture the real ones with Appium Inspector once Scout
 is running on-device and its actual screen hierarchy is known.
 """
 
+import re
+import time
+from datetime import datetime, timedelta
+
 from appium.webdriver.common.appiumby import AppiumBy
 from mobile.pages.mobile_base_page import MobileBasePage
 from utils.logger import get_logger
@@ -39,7 +43,31 @@ class ScoutPage(MobileBasePage):
         # self.scout_support_menu_ref = 'new UiSelector().text("Remote Support")'
         self.scout_setup_safeguard_option = 'new UiSelector().text("SafeGuard")'
         self.scout_setup_appupdater_option = 'new UiSelector().text("App Updater")'
+        self.scout_appupdater_last_checked_timestamp = 'new UiSelector().textContains("Last checked on:")'
+        self.scout_appupdater_check_for_updates_option = 'new UiSelector().text("CHECK FOR UPDATES")'
+        self.scout_appupdater_checking_text = (
+            'new UiSelector().textMatches("(?is).*(checking for updates|scout sync will be performed).*")'
+        )
+        self.scout_appupdater_no_updates_text = (
+            'new UiSelector().textMatches("(?is).*no updates?\\s+available.*")'
+        )
+        self.scout_appupdater_update_available_text = (
+            'new UiSelector().textMatches("(?is).*(updates? available|available updates?|'
+            'new version available|download update|install update).*")'
+        )
         self.scout_setup_kiosk_option = 'new UiSelector().text("Kiosk Mode")'
+        self.kiosk_parent_layout = 'new UiSelector().resourceId("com.sonim.kiosk:id/parentLayout")'
+        self.kiosk_exit_icon = 'new UiSelector().resourceId("com.sonim.kiosk:id/exitKioskModeIV")'
+        self.kiosk_pin_input = 'new UiSelector().resourceId("com.sonim.kiosk:id/dialogExitPinET")'
+        self.kiosk_pin_exit_button = 'new UiSelector().textMatches("(?i)exit")'
+        self.kiosk_notification_icon = 'new UiSelector().resourceId("com.sonim.kiosk:id/notificationIV")'
+        self.kiosk_notification_shade = (
+            'new UiSelector().resourceIdMatches('
+            '"com\\\\.android\\\\.systemui:id/(notification_stack_scroller|notification_panel|qs_frame|empty_shade_view)")'
+        )
+        self.kiosk_notification_text = (
+            'new UiSelector().textMatches("(?is).*(no notifications?|clear all|notifications?).*")'
+        )
         self.scout_setup_mdmhelper_option = 'new UiSelector().text("MDM Helper")'
         self.scout_utilities_contacttransfer_option ='new UiSelector().text("Contact Transfer")'
         self.scout_utilities_nexableconnect_option = 'new UiSelector().text("NEXA BLE Connect")'
@@ -178,12 +206,200 @@ class ScoutPage(MobileBasePage):
         assert self.find_with_scroll(self.scout_setup_appupdater_option, "Scout AppUpdater option not visible")
         log.info(f"DEBUG appupdater_information present immediately: {self.is_element_present(self.scout_setup_appupdater_option)}")
 
+    def open_scout_appupdater(self) -> None:
+        self.tap_with_scroll(self.scout_setup_appupdater_option, "Scout App Updater")
+
+    def scout_appupdater_check_for_updates(self) -> None:
+        self.tap_uiautomator(self.scout_appupdater_check_for_updates_option, "Check for Updates")
+
+    def scout_appupdater_last_checked_time(self) -> datetime:
+        text = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.scout_appupdater_last_checked_timestamp,
+            "App Updater last checked timestamp",
+        ).text
+        raw = " ".join(re.sub(r"^Last checked on:\s*", "", text, flags=re.IGNORECASE).split())
+        for month in ("%B", "%b"):
+            for time_fmt in ("%I:%M:%S %p", "%I:%M %p", "%H:%M:%S %p", "%H:%M %p", "%H:%M:%S", "%H:%M"):
+                try:
+                    return datetime.strptime(raw, f"{month} %d, %Y {time_fmt}")
+                except ValueError:
+                    continue
+        raise AssertionError(f"Could not parse App Updater timestamp: {text!r}")
     
+
+    def wait_for_scout_appupdater_check(self, previous_timestamp: datetime) -> datetime:
+        def _completed(_):
+            if not self.is_element_present(self.scout_appupdater_last_checked_timestamp):
+                return False
+            current = self.scout_appupdater_last_checked_time()
+            if current > previous_timestamp and not self.is_element_present(self.scout_appupdater_checking_text):
+                return current
+            return False
+
+        return self.wait.until(_completed)
+
+    def scout_appupdater_update_available(self) -> bool:
+        if self.is_element_present(self.scout_appupdater_no_updates_text):
+            return False
+        return self.is_element_present(self.scout_appupdater_update_available_text)
+
+
 
     ############ -- Kiosk methods -- #############
     def scout_setup_kiosk_option_available(self):
         assert self.find_with_scroll(self.scout_setup_kiosk_option, "Scout Kiosk option not visible")
         log.info(f"DEBUG kiosk_information present immediately: {self.is_element_present(self.scout_setup_kiosk_option)}")
+
+    def is_kiosk_applied(self) -> bool:
+        """Return True when the Kiosk layout is visible on the device, else False."""
+        self.adb.press_key("home")
+        in_kiosk = self.is_element_present(self.kiosk_parent_layout)
+        log.info(f"Device Kiosk mode applied: {in_kiosk}")
+        return in_kiosk
+
+    def is_kiosk_app_displayed(self, app_name: str) -> bool:
+        """Return True if `app_name` (or its ellipsized/variant label) is displayed on the Kiosk homescreen."""
+        words = [re.escape(word).replace("\\", "\\\\") for word in app_name.split()]
+        exact_pattern = "\\\\s+".join(words)
+        if len(words) > 1:
+            pattern = f"({exact_pattern}|{words[0]}.*)"
+        else:
+            pattern = f"{exact_pattern}(\\\\s*(\\\\.\\\\.\\\\.|…))?"
+        selector = f'new UiSelector().textMatches("(?is){pattern}")'
+        if self.is_element_present(selector):
+            return True
+        try:
+            return self.find_with_scroll(selector).is_displayed()
+        except Exception:
+            return False
+
+    def verify_kiosk_whitelisted_apps(self, expected_apps: list[str]) -> None:
+        """Verify Kiosk mode is active and all `expected_apps` appear on the homescreen."""
+        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        missing_apps = [app for app in expected_apps if not self.is_kiosk_app_displayed(app)]
+        assert not missing_apps, (
+            f"Whitelisted apps not displayed on Kiosk homescreen: {missing_apps}"
+        ) 
+        log.info(f"All whitelisted apps displayed on Kiosk homescreen: {expected_apps}")
+
+    def is_kiosk_notification_icon_present(self) -> bool:
+        """Return True if the Kiosk notification icon is visible on the Kiosk homescreen."""
+        return self.is_element_present(self.kiosk_notification_icon)
+
+    def open_and_verify_kiosk_notifications(self) -> None:
+        """Verify Kiosk mode is active, tap the notification icon, and confirm notifications open."""
+        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        assert self.is_kiosk_notification_icon_present(), (
+            "Kiosk notification icon (com.sonim.kiosk:id/notificationIV) is not visible"
+        )
+        self.tap_uiautomator(self.kiosk_notification_icon, "Kiosk Notification icon")
+
+        opened = (
+            self.is_element_present(self.kiosk_notification_shade)
+            or self.is_element_present(self.kiosk_notification_text)
+            or not self.is_element_present(self.kiosk_notification_icon)
+        )
+        assert opened, "Notification panel did not open after tapping Kiosk notification icon"
+        log.info("Kiosk notification panel opened and verified.")
+
+    @staticmethod
+    def _parse_schedule_time(time_str: str, reference: datetime) -> datetime:
+        cleaned = " ".join(time_str.strip(" <>\"'").split()).upper()
+        for fmt in ("%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p", "%I:%M%p"):
+            try:
+                parsed = datetime.strptime(cleaned, fmt).time()
+                return reference.replace(
+                    hour=parsed.hour,
+                    minute=parsed.minute,
+                    second=parsed.second,
+                    microsecond=0,
+                )
+            except ValueError:
+                continue
+        raise ValueError(f"Unsupported schedule time format: {time_str!r} (expected e.g. '15:35' or '03:35 PM')")
+
+    def _wait_until_device_time(self, target_dt: datetime, label: str) -> None:
+        last_keepalive = time.monotonic()
+        while True:
+            remaining = (target_dt - self.adb.get_device_time()).total_seconds()
+            if remaining <= 0:
+                return
+            log.info(f"Waiting {int(remaining)}s for Kiosk {label} ({target_dt:%H:%M:%S})")
+            time.sleep(min(10, remaining))
+            if time.monotonic() - last_keepalive >= 60:
+                self.is_element_present(self.kiosk_parent_layout)
+                last_keepalive = time.monotonic()
+
+    def _wait_for_kiosk_state(self, expected_state: bool, timeout_s: int = 45) -> bool:
+        deadline = time.monotonic() + timeout_s
+        while True:
+            if self.is_kiosk_applied() is expected_state:
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(2)
+
+    def verify_kiosk_schedule(
+        self,
+        start_time: str,
+        end_time: str,
+        expected_apps: list[str] | None = None,
+        grace_s: int = 45,
+    ) -> None:
+        """Verify Kiosk mode is active at `start_time` and exits at `end_time` using the device clock."""
+        device_now = self.adb.get_device_time()
+        start_dt = self._parse_schedule_time(start_time, device_now)
+        end_dt = self._parse_schedule_time(end_time, device_now)
+        if end_dt <= start_dt:
+            end_dt += timedelta(days=1)
+
+        assert device_now < end_dt, (
+            f"Scheduled End Time {end_time!r} ({end_dt:%Y-%m-%d %H:%M:%S}) already passed "
+            f"on device ({device_now:%Y-%m-%d %H:%M:%S})"
+        )
+
+        if device_now < start_dt:
+            log.info(f"Pre-start Kiosk state before {start_time}: {self.is_kiosk_applied()}")
+
+        self._wait_until_device_time(start_dt, "Start Time")
+        start_grace = min(grace_s, max(10, int((end_dt - self.adb.get_device_time()).total_seconds()) - 5))
+        assert self._wait_for_kiosk_state(True, timeout_s=start_grace), (
+            f"Kiosk mode did not apply at scheduled Start Time {start_time!r}"
+        )
+        log.info(f"Kiosk mode applied at scheduled Start Time ({start_time}).")
+
+        if expected_apps:
+            self.verify_kiosk_whitelisted_apps(expected_apps)
+
+        self._wait_until_device_time(end_dt, "End Time")
+        assert self._wait_for_kiosk_state(False, timeout_s=grace_s), (
+            f"Kiosk mode did not exit at scheduled End Time {end_time!r}"
+        )
+        log.info(f"Kiosk mode exited at scheduled End Time ({end_time}).")
+
+    def exit_kiosk_mode(self, pin: str = "1234") -> None:
+        """Tap the Kiosk exit icon, enter `pin`, submit, and verify Kiosk mode exits."""
+        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        assert self.is_element_present(self.kiosk_exit_icon), (
+            "Kiosk exit icon (com.sonim.kiosk:id/exitKioskModeIV) is not visible"
+        )
+        self.tap_uiautomator(self.kiosk_exit_icon, "Exit Kiosk Mode icon")
+
+        pin_field = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.kiosk_pin_input,
+            "Kiosk Exit PIN input",
+        )
+        pin_field.click()
+        pin_field.send_keys(pin)
+        self.tap_uiautomator(self.kiosk_pin_exit_button, "Exit button")
+
+        assert self._wait_for_kiosk_state(False, timeout_s=20), (
+            "Device did not exit Kiosk mode after entering PIN"
+        )
+        log.info("Exited Kiosk mode successfully.")
+        
 
     ############ -- MDM Helper methods -- #############
     def scout_setup_mdmhelper_option_available(self):

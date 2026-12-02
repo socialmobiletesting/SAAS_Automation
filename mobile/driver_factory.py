@@ -75,11 +75,17 @@ def create_driver() -> "webdriver.Remote":
     caps = _load_capabilities(platform)
     caps = _apply_env_overrides(caps, platform)
 
-    if platform == "android" and not settings.mobile.device_name and not settings.mobile.udid:
-        device_id = adb_helpers.get_connected_device_id()
-        caps["appium:deviceName"] = device_id
-        caps["appium:udid"] = device_id
-        log.info(f"MOBILE_DEVICE_NAME/MOBILE_UDID not set — auto-detected device '{device_id}' via adb.")
+    if platform == "android":
+        if not settings.mobile.device_name and not settings.mobile.udid:
+            device_id = adb_helpers.get_connected_device_id()
+            caps["appium:deviceName"] = device_id
+            caps["appium:udid"] = device_id
+            log.info(f"MOBILE_DEVICE_NAME/MOBILE_UDID not set — auto-detected device '{device_id}' via adb.")
+
+        if not settings.mobile.platform_version and str(caps.get("appium:platformVersion", "")).startswith(_PLACEHOLDER_PREFIX):
+            target_device = caps.get("appium:udid") or caps.get("appium:deviceName")
+            if target_device and not str(target_device).startswith(_PLACEHOLDER_PREFIX):
+                caps["appium:platformVersion"] = adb_helpers.get_device_platform_version(target_device)
 
     missing = _has_unfilled_placeholders(caps)
     if missing:
@@ -93,7 +99,21 @@ def create_driver() -> "webdriver.Remote":
     options = options_cls().load_capabilities(caps)
 
     log.info(f"Starting Appium session on '{platform}' via {settings.mobile.appium_server_url}")
-    driver = webdriver.Remote(settings.mobile.appium_server_url, options=options)
+    try:
+        driver = webdriver.Remote(settings.mobile.appium_server_url, options=options)
+    except Exception as exc:
+        if platform == "android" and "io.appium.settings" in str(exc) and not caps.get("appium:skipDeviceInitialization"):
+            log.warning(
+                "Appium could not start io.appium.settings (likely restricted by Kiosk mode); "
+                "retrying with appium:skipDeviceInitialization=True."
+            )
+            caps["appium:skipDeviceInitialization"] = True
+            driver = webdriver.Remote(
+                settings.mobile.appium_server_url,
+                options=options_cls().load_capabilities(caps),
+            )
+        else:
+            raise
     driver.implicitly_wait(settings.mobile.implicit_wait_s)
 
     # Stashed for ADB-based checks (mobile.adb_helpers) that need the

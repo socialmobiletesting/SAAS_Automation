@@ -1,0 +1,49 @@
+# Copy this file to `.env` and fill in real values for local development.
+# In CI (Azure DevOps), these same names are provided as pipeline/variable-group
+# secrets instead — never commit a real `.env`.
+
+TEST_ENV=staging
+
+# --- Web portal ---
+BASE_URL=https://avisek-team.iot.stg.balloonemm.us/
+PORTAL_USERNAME=avisek.saha@nexamobility.com
+PORTAL_PASSWORD=Nexamobility@1234
+BROWSER=chromium
+HEADLESS=false
+SLOW_MO=0
+VIEWPORT_WIDTH=1440
+VIEWPORT_HEIGHT=900
+ACTION_TIMEOUT_MS=30000
+NAVIGATION_TIMEOUT_MS=60000
+TRACE_MODE=retain-on-failure
+IGNORE_HTTPS_ERRORS=true
+
+# --- Mobile (Appium) ---
+MOBILE_PLATFORM=android
+APPIUM_SERVER_URL=http://127.0.0.1:4723
+MOBILE_DEVICE_NAME=X530
+MOBILE_PLATFORM_VERSION=15
+MOBILE_UDID=5e9b0ecc
+MOBILE_APP_PACKAGE=
+MOBILE_APP_ACTIVITY=
+MOBILE_BUNDLE_ID=
+MOBILE_IMPLICIT_WAIT_S=10
+MOBILE_EXPLICIT_WAIT_S=20
+
+# --- Reporting / artifacts ---
+SCREENSHOT_DIR=reports/screenshots
+TRACE_DIR=reports/traces
+LOG_DIR=reports/logs
+
+# --- Test data (policy/component names used by the web & e2e tests) ---
+WEB_TEST_POLICY_NAME=Automation-Policy-19
+WEB_TEST_COMPONENT_NAME=Automation-Policy-Comp-19
+E2E_TEST_POLICY_NAME=Automation-E2E-Sync-5
+E2E_TEST_COMPONENT_NAME=Automation-E2E-Sync-5
+
+# --- Test data (kiosk label names used by the web & e2e tests) ---
+CUSTOM=""
+NO_LABEL=""
+IMEI=""
+PHONE_NUMBER=""
+CLOUD_DEVICE_SERVICE=""

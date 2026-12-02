@@ -47,3 +47,32 @@ best practices.
 ## To generate allure report
 
 allure generate reports/allure-results -o reports/allure-report --open
+
+
+
+"Appium server is running on port 4723"
+Set-Location 'D:\Kisonim\Test-auto\SAAS_Automation'
+$env:MOBILE_PLATFORM_VERSION = (adb shell getprop ro.build.version.release).Trim()
+pytest tests/mobile/test_device_settings_validation.py::test_app_updater_no_update_refreshes_last_checked -q -s
+
+
+"Kiosk mode is applied on the device"
+pytest tests/mobile/test_device_settings_validation.py::test_kiosk_mode_applied_on_device -q -s
+
+"Kiosk whitelisted apps are displayed on the homescreen"
+pytest tests/mobile/test_device_settings_validation.py::test_kiosk_whitelisted_apps_displayed_on_homescreen -q -s
+
+
+"kiosk notification bar"
+pytest tests/mobile/test_device_settings_validation.py::test_kiosk_notification_opens_on_device -q -s
+
+
+
+"kiosk schedule start and end time"
+ $env:KIOSK_START_TIME = "<16:06>"   
+ $env:KIOSK_END_TIME = "<16:07>"
+ pytest tests/mobile/test_device_settings_validation.py::test_kiosk_schedule_start_and_end_time -q -s
+
+
+"kiosk mode exit with pin"
+pytest tests/mobile/test_device_settings_validation.py::test_exit_kiosk_mode_with_pin -q -s

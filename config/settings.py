@@ -27,6 +27,11 @@ def _int(name: str, default: int) -> int:
     return int(value) if value else default
 
 
+def _csv(name: str) -> tuple[str, ...]:
+    value = os.getenv(name, "")
+    return tuple(item.strip() for item in value.split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class WebSettings:
     base_url: str = field(default_factory=lambda: os.getenv("BASE_URL", "https://dashboard.iot.stg.balloonemm.us/"))
@@ -63,6 +68,11 @@ class TestDataSettings:
     web_test_component_name: str = field(default_factory=lambda: os.getenv("WEB_TEST_COMPONENT_NAME", "Automation-Policy-Comp-1"))
     e2e_test_policy_name: str = field(default_factory=lambda: os.getenv("E2E_TEST_POLICY_NAME", "Automation-E2E-Sync-1"))
     e2e_test_component_name: str = field(default_factory=lambda: os.getenv("E2E_TEST_COMPONENT_NAME", "Automation-E2E-Sync-1"))
+    kiosk_whitelisted_apps: tuple[str, ...] = field(
+        default_factory=lambda: _csv("KIOSK_WHITELISTED_APPS") or ("NEXA SCOUT", "Settings")
+    )
+    kiosk_start_time: str = field(default_factory=lambda: os.getenv("KIOSK_START_TIME", "").strip())
+    kiosk_end_time: str = field(default_factory=lambda: os.getenv("KIOSK_END_TIME", "").strip())
 
 
 @dataclass(frozen=True)

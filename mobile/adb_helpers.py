@@ -12,6 +12,7 @@ regardless of OEM UI differences, and needs no Appium session at all.
 """
 
 import subprocess
+from datetime import datetime
 
 from utils.logger import get_logger
 
@@ -38,6 +39,18 @@ def get_connected_device_id() -> str:
         "device (and accept the USB debugging authorization prompt on it) "
         "or set MOBILE_DEVICE_NAME/MOBILE_UDID explicitly in .env."
     )
+
+
+def get_device_platform_version(device_id: str) -> str:
+    """Return the Android release version (e.g. '14') for `device_id` via adb."""
+    version = AdbClient(device_id).run("shell", "getprop", "ro.build.version.release")
+    if not version:
+        raise RuntimeError(
+            f"Could not detect Android platformVersion via adb for device '{device_id}'. "
+            "Set MOBILE_PLATFORM_VERSION explicitly in .env."
+        )
+    log.info(f"MOBILE_PLATFORM_VERSION not set — auto-detected '{version}' via adb.")
+    return version
 
 
 # Android keyevent codes for `adb shell input keyevent <code>`, keyed by a
@@ -108,3 +121,11 @@ class AdbClient:
         """Force-stop an app via `adb shell am force-stop <package_name>`."""
         self.run("shell", "am", "force-stop", package_name)
         log.info(f"Force-stopped '{package_name}' on {self.device_id}")
+
+    def get_device_time(self) -> datetime:
+        """Return the device's current local date/time via `adb shell date`."""
+        raw = self.run("shell", "date", "+%Y-%m-%dT%H:%M:%S")
+        try:
+            return datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S")
+        except ValueError as exc:
+            raise RuntimeError(f"Could not parse device time from adb: {raw!r}") from exc
