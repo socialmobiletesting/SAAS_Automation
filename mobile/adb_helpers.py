@@ -11,6 +11,8 @@ than scraping a Settings-app switch widget: it reflects the actual OS state
 regardless of OEM UI differences, and needs no Appium session at all.
 """
 
+
+import re
 import subprocess
 from datetime import datetime
 
@@ -79,6 +81,7 @@ KEYCODES = {
     "dpad_center": 23,
     "tab": 61,
     "space": 62,
+    "soft_right": 362,
 }
 
 
@@ -129,3 +132,51 @@ class AdbClient:
             return datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S")
         except ValueError as exc:
             raise RuntimeError(f"Could not parse device time from adb: {raw!r}") from exc
+
+    def get_device_locale(self) -> str:
+        """Return the active device locale (e.g. 'es-US', 'en-US')."""
+        locale = self.run("shell", "getprop", "persist.sys.locale")
+        if not locale:
+            locales = self.run("shell", "settings", "get", "system", "system_locales")
+            if locales and locales != "null":
+                locale = locales.split(",")[0].strip()
+        if not locale:
+            locale = self.run("shell", "getprop", "ro.product.locale")
+        return locale
+
+    def get_package_notifications(self, package_name: str) -> list[dict]:
+        """Return parsed active NotificationRecord entries for `package_name`."""
+        dump = self.run("shell", "dumpsys", "notification", "--noredact")
+        records = []
+        for block in dump.split("NotificationRecord(")[1:]:
+            if f"pkg={package_name} " not in block.splitlines()[0]:
+                continue
+            icon_match = re.search(r"\bicon=(Icon\([^\n]+?\))", block)
+            when_match = re.search(r"\bwhen=([^\s\n]+)", block)
+            title_match = re.search(r"android\.title(?:\.big)?=String \(([^\n]*)\)", block)
+            text_match = re.search(r"android\.text=String \(([^\n]*)\)", block)
+            big_text_match = re.search(r"android\.bigText=String \(([^\n]*)\)", block)
+            prog_match = re.search(r"android\.progress=Integer \((\d+)\)", block)
+            prog_max_match = re.search(r"android\.progressMax=Integer \((\d+)\)", block)
+            records.append(
+                {
+                    "icon": icon_match.group(1) if icon_match else "",
+                    "when": when_match.group(1) if when_match else "",
+                    "title": title_match.group(1) if title_match else "",
+                    "text": text_match.group(1) if text_match else "",
+                    "big_text": big_text_match.group(1) if big_text_match else "",
+                    "progress": int(prog_match.group(1)) if prog_match else None,
+                    "progress_max": int(prog_max_match.group(1)) if prog_max_match else None,
+                    "has_cancel": '"Cancel" ->' in block,
+                }
+            )
+        return records
+
+    def is_bluetooth_enabled(self) -> bool:
+        """Return True if Bluetooth is enabled on the device."""
+        return self.run("shell", "settings", "get", "global", "bluetooth_on") == "1"
+
+    def is_bluetooth_discovering(self) -> bool:
+        """Return True when Android BluetoothAdapter reports active discovery/scanning."""
+        dump = self.run("shell", "dumpsys", "bluetooth_manager")
+        return bool(re.search(r"Discovering:\s*true", dump, flags=re.IGNORECASE))

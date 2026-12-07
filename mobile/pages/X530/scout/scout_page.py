@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timedelta
 
 from appium.webdriver.common.appiumby import AppiumBy
+from selenium.common.exceptions import TimeoutException
 from mobile.pages.mobile_base_page import MobileBasePage
 from utils.logger import get_logger
 
@@ -42,6 +43,36 @@ class ScoutPage(MobileBasePage):
         # self.scout_utilities_menu_ref = 'new UiSelector().text("Contact Transfer")'
         # self.scout_support_menu_ref = 'new UiSelector().text("Remote Support")'
         self.scout_setup_safeguard_option = 'new UiSelector().text("SafeGuard")'
+        self.safeguard_package = 'new UiSelector().packageName("com.sonim.safeguard")'
+        self.safeguard_activation_bar = 'new UiSelector().resourceId("com.sonim.safeguard:id/switch_bar")'
+        self.safeguard_activation_switch = 'new UiSelector().resourceId("com.sonim.safeguard:id/switch_widget")'
+        self.safeguard_pin_input = 'new UiSelector().resourceId("com.sonim.safeguard:id/dialog_edit_text")'
+        self.safeguard_any_pin_input = (
+            'new UiSelector().packageName("com.sonim.safeguard").className("android.widget.EditText")'
+        )
+        self.settings_bluetooth_switch_bar = 'new UiSelector().resourceId("com.android.settings:id/switch_bar")'
+        self.settings_wifi_switch_widget = 'new UiSelector().resourceId("android:id/switch_widget")'
+        self.launcher_package = 'new UiSelector().packageName("com.sonim.launcher")'
+        self.my_notifications_title = 'new UiSelector().text("My Notifications")'
+        self.usb_transfer_files_option = (
+            'new UiSelector().textMatches("(?is).*(file transfer|transfer files|mtp).*")'
+        )
+        self.usb_alternate_option = 'new UiSelector().textMatches("(?is).*(ptp|transfer photos|midi|usb tethering).*")'
+        self.safeguard_apps_list = 'new UiSelector().resourceId("com.sonim.safeguard:id/list")'
+        self.safeguard_timeout_options = {
+            "Immediate": 0,
+            "30 Seconds": 30,
+            "1 Minute": 60,
+        }
+        self.safeguard_options = {
+            "Activation": 'new UiSelector().resourceId("com.sonim.safeguard:id/switch_text")',
+            "Applications": 'new UiSelector().text("Applications")',
+            "Features": 'new UiSelector().text("Features")',
+            "Change PIN": 'new UiSelector().text("Change PIN")',
+            "Application PIN Timeout": 'new UiSelector().text("Application PIN Timeout")',
+            "Version": 'new UiSelector().text("Version")',
+            "Help": 'new UiSelector().text("Help")',
+        }
         self.scout_setup_appupdater_option = 'new UiSelector().text("App Updater")'
         self.scout_appupdater_last_checked_timestamp = 'new UiSelector().textContains("Last checked on:")'
         self.scout_appupdater_check_for_updates_option = 'new UiSelector().text("CHECK FOR UPDATES")'
@@ -69,7 +100,58 @@ class ScoutPage(MobileBasePage):
             'new UiSelector().textMatches("(?is).*(no notifications?|clear all|notifications?).*")'
         )
         self.scout_setup_mdmhelper_option = 'new UiSelector().text("MDM Helper")'
-        self.scout_utilities_contacttransfer_option ='new UiSelector().text("Contact Transfer")'
+        self.scout_utilities_contacttransfer_option = 'new UiSelector().text("Contact Transfer")'
+        self.contact_transfer_package = 'new UiSelector().packageName("com.sonim.scout.contact")'
+        self.contact_transfer_summary_layout = 'new UiSelector().resourceId("com.sonim.scout.contact:id/importedlayout")'
+        self.contact_transfer_history_elements = {
+            "container": 'new UiSelector().resourceId("com.sonim.scout.contact:id/container")',
+            "importedlayout": self.contact_transfer_summary_layout,
+            "done_bar": 'new UiSelector().resourceId("com.sonim.scout.contact:id/done_bar")',
+        }
+        self.contact_transfer_options = {
+            "Bluetooth": 'new UiSelector().textMatches("(?is).*bluetooth.*")',
+            "VCF": 'new UiSelector().textMatches("(?is).*vcf.*")',
+            "MDB": 'new UiSelector().textMatches("(?is).*mdb.*")',
+            "CSV": 'new UiSelector().textMatches("(?is).*csv.*")',
+        }
+        self.contact_transfer_bt_allow_button = (
+            'new UiSelector().clickable(true).textMatches("(?is)(allow|turn on|yes|ok|while using the app|only this time)")'
+        )
+        self.contact_transfer_bt_screen = (
+            'new UiSelector().packageName("com.sonim.scout.contact")'
+            '.textMatches("(?is).*(scanning|searching|scan|available|paired|devices|bluetooth).*")'
+        )
+        self.contact_transfer_bt_scanning = (
+            'new UiSelector().packageName("com.sonim.scout.contact").textMatches("(?is).*(scanning|searching).*")'
+        )
+        self.contact_transfer_bt_scan_button = (
+            'new UiSelector().clickable(true).textMatches("(?is)(scan|scan for devices|search|refresh)")'
+        )
+        self.contact_transfer_storage_picker = (
+            'new UiSelector().packageNameMatches("com\\\\.(google\\\\.)?android\\\\.documentsui")'
+        )
+        self.contact_transfer_storage_text = (
+            'new UiSelector().textMatches('
+            '"(?is).*(storage|downloads|internal|sdcard|select.*file|choose.*file|recent|browse|files).*")'
+        )
+        self.contact_transfer_show_roots = 'new UiSelector().descriptionMatches("(?i).*show roots.*")'
+        self.contact_transfer_downloads_folder = 'new UiSelector().textMatches("(?i)downloads?")'
+        self.contact_transfer_select_all_check = (
+            'new UiSelector().resourceId("com.sonim.scout.contact:id/select_all_check")'
+        )
+        self.contact_transfer_row_checkbox = 'new UiSelector().resourceId("com.sonim.scout.contact:id/checkBox")'
+        self.contact_transfer_ok_button = 'new UiSelector().resourceId("com.sonim.scout.contact:id/btn_ok")'
+        self.contact_transfer_ok_button_enabled = (
+            'new UiSelector().resourceId("com.sonim.scout.contact:id/btn_ok").enabled(true)'
+        )
+        self.contact_transfer_duplicate_title = (
+            'new UiSelector().resourceId("com.sonim.scout.contact:id/alertTitle").textMatches("(?is).*duplicate.*")'
+        )
+        self.contact_transfer_duplicate_delete_button = 'new UiSelector().resourceId("android:id/button2")'
+        self.contact_transfer_duplicate_review_button = 'new UiSelector().resourceId("android:id/button1")'
+        self.contact_transfer_review_delete_button = (
+            'new UiSelector().resourceId("com.sonim.scout.contact:id/btn_ok").textMatches("(?is)delete.*")'
+        )
         self.scout_utilities_nexableconnect_option = 'new UiSelector().text("NEXA BLE Connect")'
         self.scout_utilities_callscreening_option = 'new UiSelector().text("Call Screening")'
         self.scout_utilities_stealthmode_option = 'new UiSelector().text("Stealth Mode")'
@@ -200,6 +282,425 @@ class ScoutPage(MobileBasePage):
     def scout_setup_safeguard_option_available(self):
         assert self.find_with_scroll(self.scout_setup_safeguard_option, "Scout Safeguard option not visible")
         log.info(f"DEBUG safeguard_information present immediately: {self.is_element_present(self.scout_setup_safeguard_option)}")
+
+    def open_safeguard(self) -> None:
+        """Open SafeGuard fresh from Scout -> Setup and wait for it to load."""
+        self.adb.force_stop("com.sonim.safeguard")
+        self.open_scout()
+        self.navigate_to_scout_menu("setup")
+        self.scout_setup_safeguard_option_available()
+        for attempt in range(2):
+            self.tap_with_scroll(self.scout_setup_safeguard_option, "SafeGuard")
+            if self.is_element_present(self.safeguard_package):
+                return
+            if attempt == 0 and self.is_element_present(self.scout_setup_safeguard_option):
+                log.info("SafeGuard tap did not open app yet; retrying tap.")
+                continue
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.safeguard_package,
+            "SafeGuard application",
+        )
+
+    def _verify_options_present(self, options: dict[str, str], label: str) -> list[str]:
+        """Verify every selector in `options` is displayed, scrolling if needed."""
+        missing = []
+        displayed = []
+        for name, selector in options.items():
+            found = self.is_element_present(selector)
+            if not found:
+                try:
+                    found = self.find_with_scroll(selector, f"{label} '{name}'").is_displayed()
+                except Exception:
+                    found = False
+            if found:
+                displayed.append(name)
+                log.info(f"Verified {label} displayed: {name}")
+            else:
+                missing.append(name)
+        assert not missing, f"{label} not displayed: {missing}"
+        return displayed
+
+    def verify_safeguard_options_displayed(self) -> list[str]:
+        """Verify all expected SafeGuard options are displayed, scrolling if needed."""
+        return self._verify_options_present(self.safeguard_options, "SafeGuard option")
+
+    def _submit_safeguard_pin_if_prompted(self, pin: str = "1234") -> None:
+        """Enter `pin` and confirm with Right Soft Key (362) when SafeGuard prompts for PIN."""
+        if not self.is_element_present(self.safeguard_pin_input):
+            return
+        pin_field = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.safeguard_pin_input,
+            "SafeGuard PIN input",
+        )
+        pin_field.click()
+        pin_field.send_keys(pin)
+        self.adb.press_key("soft_right")
+
+    def _set_safeguard_activation(self, enabled: bool, pin: str = "1234") -> None:
+        """Turn SafeGuard Activation switch ON (`enabled=True`) or OFF (`enabled=False`)."""
+        expected = "true" if enabled else "false"
+        switch_el = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.safeguard_activation_switch,
+            "SafeGuard Activation switch",
+        )
+        if switch_el.get_attribute("checked") == expected:
+            log.info(f"SafeGuard Activation is already {'enabled' if enabled else 'disabled'}.")
+            return
+        self.tap_uiautomator(self.safeguard_activation_bar, "SafeGuard Activation")
+        self._submit_safeguard_pin_if_prompted(pin)
+        actual = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.safeguard_activation_switch,
+            "SafeGuard Activation switch",
+        ).get_attribute("checked")
+        assert actual == expected, (
+            f"Expected SafeGuard Activation switch checked={expected!r}, got {actual!r}"
+        )
+        log.info(f"SafeGuard Activation set to {'ON' if enabled else 'OFF'}.")
+
+    def ensure_safeguard_activated(self, pin: str = "1234") -> None:
+        """Enable SafeGuard Activation switch if it is currently disabled."""
+        self._set_safeguard_activation(True, pin)
+
+    def assert_safeguard_activated(self) -> None:
+        """Open SafeGuard and fail immediately if Activation is OFF."""
+        self.open_safeguard()
+        switch_el = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.safeguard_activation_switch,
+            "SafeGuard Activation switch",
+        )
+        assert switch_el.get_attribute("checked") == "true", (
+            "SafeGuard Activation is OFF; enable SafeGuard before proceeding"
+        )
+        log.info("SafeGuard Activation is ON; proceeding to next step.")
+
+    def _open_safeguard_section(self, section_name: str, pin: str = "1234") -> None:
+        """Open a SafeGuard sub-screen (`Features` or `Applications`) and submit PIN if prompted."""
+        self.tap_uiautomator(self.safeguard_options[section_name], f"SafeGuard {section_name}")
+        self._submit_safeguard_pin_if_prompted(pin)
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.safeguard_apps_list,
+            f"SafeGuard {section_name} list",
+        )
+
+    def _return_to_safeguard_main(self) -> None:
+        """Return from a SafeGuard sub-screen back to the SafeGuard main screen."""
+        if not self.is_element_present(self.safeguard_activation_switch):
+            self.adb.press_key("back")
+        if not self.is_element_present(self.safeguard_activation_switch):
+            self.adb.press_key("soft_right")
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.safeguard_activation_switch,
+            "SafeGuard main screen",
+        )
+
+    def _assert_safeguard_item_checked(
+        self,
+        section_name: str,
+        item_name: str,
+        item_label: str,
+        pin: str = "1234",
+    ) -> None:
+        """Check SafeGuard is ON and `item_name` in `section_name` is checked; fail if not."""
+        self.assert_safeguard_activated()
+        self._open_safeguard_section(section_name, pin)
+        self.find_with_scroll(f'new UiSelector().text("{item_name}")', item_name)
+        cb_xpath = (
+            f"//android.widget.RelativeLayout[.//android.widget.TextView[@text={item_name!r}]]"
+            "//android.widget.CheckBox"
+        )
+        checked = self.find(AppiumBy.XPATH, cb_xpath).get_attribute("checked")
+        assert checked == "true", (
+            f"SafeGuard {item_label} {item_name!r} is OFF; enable it before proceeding"
+        )
+        log.info(f"SafeGuard {item_label} {item_name!r} is ON; proceeding to next step.")
+
+    def assert_safeguard_feature_enabled(self, feature_name: str, pin: str = "1234") -> None:
+        """Check SafeGuard is ON and `feature_name` under Features is enabled; fail if not."""
+        self._assert_safeguard_item_checked("Features", feature_name, "feature", pin)
+
+    def assert_safeguard_application_restricted(self, app_name: str, pin: str = "1234") -> None:
+        """Check SafeGuard is ON and `app_name` under Applications is restricted; fail if not."""
+        self._assert_safeguard_item_checked("Applications", app_name, "application", pin)
+
+    def _open_safeguard_applications(self, pin: str = "1234") -> None:
+        """Activate SafeGuard if needed and navigate to SafeGuard -> Applications."""
+        self._set_safeguard_activation(True, pin)
+        self._open_safeguard_section("Applications", pin)
+
+    def verify_safeguard_applications_listed(
+        self,
+        expected_apps: list[str] | None = None,
+        pin: str = "1234",
+    ) -> list[str]:
+        """Activate SafeGuard if needed, open Applications, and verify expected apps are listed."""
+        apps_to_check = expected_apps or ["Settings", "NEXA Scout"]
+        self._open_safeguard_applications(pin)
+        return self._verify_options_present(
+            {app: f'new UiSelector().text("{app}")' for app in apps_to_check},
+            label="SafeGuard Application",
+        )
+
+    def _set_safeguard_app_restrictions(self, app_states: dict[str, bool], pin: str = "1234") -> None:
+        """Set restriction checkboxes in SafeGuard -> Applications, save, and return to SafeGuard home."""
+        self._open_safeguard_applications(pin)
+        changed = False
+        for app_name, restricted in app_states.items():
+            expected = "true" if restricted else "false"
+            self.find_with_scroll(f'new UiSelector().text("{app_name}")', app_name)
+            cb_xpath = (
+                f"//android.widget.RelativeLayout[.//android.widget.TextView[@text={app_name!r}]]"
+                "//android.widget.CheckBox"
+            )
+            if self.find(AppiumBy.XPATH, cb_xpath).get_attribute("checked") != expected:
+                self.tap_uiautomator(f'new UiSelector().text("{app_name}")', f"SafeGuard toggle {app_name}")
+                changed = True
+            actual = self.find(AppiumBy.XPATH, cb_xpath).get_attribute("checked")
+            assert actual == expected, f"Expected {app_name} restricted={expected!r}, got {actual!r}"
+
+        if changed:
+            self.adb.press_key("menu")
+            self.tap_uiautomator('new UiSelector().text("Save")', "Save SafeGuard Applications")
+        self._return_to_safeguard_main()
+
+    def _launch_app_and_verify_no_pin(
+        self,
+        app_name: str,
+        package_name: str,
+        force_stop_first: bool = True,
+    ) -> None:
+        """Launch `package_name` and assert it opens directly without SafeGuard's PIN screen."""
+        if force_stop_first:
+            self.adb.force_stop(package_name)
+        self.adb.run("shell", "monkey", "-p", package_name, "-c", "android.intent.category.LAUNCHER", "1")
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            f'new UiSelector().packageName("{package_name}")',
+            f"{app_name} launched without SafeGuard PIN",
+        )
+        window_dump = self.adb.run("shell", "dumpsys", "window")
+        focus_lines = "\n".join(
+            line for line in window_dump.splitlines() if "mCurrentFocus" in line or "mFocusedApp" in line
+        )
+        assert "com.sonim.safeguard" not in focus_lines, (
+            f"SafeGuard PIN screen appeared when launching {app_name}: {focus_lines}"
+        )
+
+    def verify_no_pin_prompt_when_activation_off(
+        self,
+        restricted_app: tuple[str, str] = ("Calculator", "com.android.calculator2"),
+        enabled_app: tuple[str, str] = ("Settings", "com.android.settings"),
+        pin: str = "1234",
+    ) -> list[str]:
+        """Turn SafeGuard Activation OFF and verify restricted & enabled apps launch without PIN."""
+        self._set_safeguard_app_restrictions(
+            {restricted_app[0]: True, enabled_app[0]: False},
+            pin=pin,
+        )
+        self._set_safeguard_activation(False, pin)
+
+        verified_apps = []
+        for app_name, package_name in (restricted_app, enabled_app):
+            self._launch_app_and_verify_no_pin(app_name, package_name, force_stop_first=True)
+            verified_apps.append(app_name)
+            log.info(f"Accessed {app_name} ({package_name}) with Activation OFF; no PIN prompted.")
+        return verified_apps
+
+    def get_safeguard_application_pin_timeout(self, pin: str = "1234") -> tuple[str, int]:
+        """From SafeGuard main screen, read the checked Application PIN Timeout option."""
+        self.tap_uiautomator(self.safeguard_options["Application PIN Timeout"], "Application PIN Timeout")
+        self._submit_safeguard_pin_if_prompted(pin)
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            'new UiSelector().resourceId("android:id/select_dialog_listview")',
+            "Application PIN Timeout dialog",
+        )
+        selected_option = None
+        for label, seconds in self.safeguard_timeout_options.items():
+            option_el = self.wait_visible(
+                AppiumBy.ANDROID_UIAUTOMATOR,
+                f'new UiSelector().text("{label}")',
+                f"Timeout option '{label}'",
+            )
+            if option_el.get_attribute("checked") == "true":
+                selected_option = (label, seconds)
+                break
+        self.adb.press_key("back")
+        assert selected_option is not None, (
+            f"No Application PIN Timeout option was selected among {list(self.safeguard_timeout_options)}"
+        )
+        log.info(f"Active Application PIN Timeout: {selected_option[0]} ({selected_option[1]}s)")
+        return selected_option
+
+    def _unlock_safeguard_lock_screen(self, pin: str = "1234") -> None:
+        """Enter `pin` on SafeGuard's PIN screen/dialog and submit."""
+        pin_field = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.safeguard_any_pin_input,
+            "SafeGuard PIN screen",
+        )
+        res_id = pin_field.get_attribute("resourceId") or ""
+        pin_field.click()
+        pin_field.send_keys(pin)
+        self.adb.press_key("soft_right" if "dialog_edit_text" in res_id else "enter")
+
+    def _wait_with_keepalive(self, seconds: int) -> None:
+        """Sleep `seconds` while pinging Appium every 20s so the session stays alive."""
+        deadline = time.monotonic() + seconds
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(20, remaining))
+            if deadline - time.monotonic() > 0:
+                self.is_element_present(self.launcher_package)
+
+    def verify_application_pin_timeout(
+        self,
+        app_name: str = "Settings",
+        package_name: str = "com.android.settings",
+        pin: str = "1234",
+    ) -> tuple[str, int]:
+        """Verify SafeGuard ON -> `app_name` restricted -> Application PIN Timeout behavior."""
+        self.assert_safeguard_application_restricted(app_name, pin=pin)
+        self._return_to_safeguard_main()
+        timeout_label, timeout_seconds = self.get_safeguard_application_pin_timeout(pin=pin)
+
+        # Step 1: Go to Homescreen, open restricted app, verify PIN prompt, unlock it
+        self.adb.force_stop(package_name)
+        self.adb.press_key("home")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.launcher_package, "Homescreen")
+        self.adb.run("shell", "monkey", "-p", package_name, "-c", "android.intent.category.LAUNCHER", "1")
+        self._assert_safeguard_pin_prompted(f"opening restricted {app_name} the first time")
+        self._unlock_safeguard_lock_screen(pin)
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            f'new UiSelector().packageName("{package_name}")',
+            f"{app_name} after PIN unlock",
+        )
+
+        # Step 2: Back to Homescreen and immediately try accessing the app again
+        self.adb.press_key("home")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.launcher_package, "Homescreen")
+        if timeout_seconds == 0:
+            self.adb.run("shell", "monkey", "-p", package_name, "-c", "android.intent.category.LAUNCHER", "1")
+            self._assert_safeguard_pin_prompted(
+                f"re-opening {app_name} with Application PIN Timeout='{timeout_label}'"
+            )
+            self._unlock_safeguard_lock_screen(pin)
+            self.wait_visible(
+                AppiumBy.ANDROID_UIAUTOMATOR,
+                f'new UiSelector().packageName("{package_name}")',
+                f"{app_name} unlocked on re-entry",
+            )
+        else:
+            self._launch_app_and_verify_no_pin(app_name, package_name, force_stop_first=False)
+            log.info(f"{app_name} reopened without PIN before {timeout_label} timeout.")
+
+            # Step 3: Back to Homescreen, wait until timeout expires, and verify PIN prompts again
+            self.adb.press_key("home")
+            self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.launcher_package, "Homescreen")
+            log.info(f"Waiting {timeout_seconds + 5}s for Application PIN Timeout ({timeout_label}) to expire...")
+            self._wait_with_keepalive(timeout_seconds + 5)
+            self.adb.run("shell", "monkey", "-p", package_name, "-c", "android.intent.category.LAUNCHER", "1")
+            self._assert_safeguard_pin_prompted(
+                f"opening {app_name} after {timeout_label} timeout expired"
+            )
+
+        return timeout_label, timeout_seconds
+
+    def _assert_safeguard_pin_prompted(self, action_description: str) -> None:
+        """Fail unless SafeGuard's PIN prompt is visible after `action_description`."""
+        try:
+            self.wait_visible(
+                AppiumBy.ANDROID_UIAUTOMATOR,
+                self.safeguard_any_pin_input,
+                "SafeGuard PIN screen",
+            )
+        except TimeoutException as exc:
+            raise AssertionError(
+                f"SafeGuard PIN screen was not prompted when {action_description}"
+            ) from exc
+        log.info(f"SafeGuard PIN screen prompted as expected when {action_description}.")
+
+    def _open_android_settings(self) -> None:
+        """Launch Android Settings fresh at its home screen."""
+        self.adb.force_stop("com.android.settings")
+        self.adb.run("shell", "am", "start", "-n", "com.android.settings/.Settings")
+
+    def verify_bluetooth_change_prompts_safeguard_pin(self) -> None:
+        """Verify SafeGuard + Bluetooth Restriction ON, toggle Bluetooth, and assert PIN."""
+        self.assert_safeguard_feature_enabled("Bluetooth Restriction")
+        self._open_android_settings()
+        self.tap_with_scroll(
+            'new UiSelector().textMatches("(?i).*connected devices.*")',
+            "Connected devices",
+        )
+        self.tap_with_scroll(
+            'new UiSelector().textMatches("(?i).*connection preferences.*")',
+            "Connection preferences",
+        )
+        self.tap_uiautomator('new UiSelector().text("Bluetooth")', "Bluetooth")
+        self.tap_uiautomator(self.settings_bluetooth_switch_bar, "Use Bluetooth switch")
+        self._assert_safeguard_pin_prompted("trying to change Bluetooth status")
+
+    def verify_wifi_change_prompts_safeguard_pin(self) -> None:
+        """Verify SafeGuard + WiFi Restriction ON, toggle Wi-Fi in Settings, and assert PIN."""
+        self.assert_safeguard_feature_enabled("WiFi Restriction")
+        self._open_android_settings()
+        self.tap_with_scroll(
+            'new UiSelector().textMatches("(?is).*network.*internet.*")',
+            "Network & internet",
+        )
+        self.tap_uiautomator(
+            'new UiSelector().textMatches("(?is)^(internet|wi-?fi)$")',
+            "Internet / Wi-Fi",
+        )
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            'new UiSelector().textMatches("(?is)^(wi-?fi|use wi-?fi)$")',
+            "Wi-Fi setting",
+        )
+        self.tap_uiautomator(self.settings_wifi_switch_widget, "Wi-Fi switch")
+        self._assert_safeguard_pin_prompted("trying to change Wi-Fi status")
+
+    def verify_usb_option_prompts_safeguard_pin(self) -> None:
+        """Verify SafeGuard + USB Restriction ON, open My Notifications -> USB -> Use USB to, assert PIN."""
+        self.assert_safeguard_feature_enabled("USB Restriction")
+        self.adb.press_key("home")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.launcher_package, "Homescreen")
+        self.adb.press_key("soft_right")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.my_notifications_title, "My Notifications")
+
+        usb_row_xpath = (
+            "//android.widget.ListView[@resource-id='com.android.systemui:id/notifyList']"
+            "/android.widget.LinearLayout[.//android.widget.TextView["
+            "contains(translate(@text,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'usb file transfer') or "
+            "contains(translate(@text,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'charging this device') or "
+            "contains(translate(@text,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'tap for more options')]]"
+        )
+        for _ in range(8):
+            row = self.wait_visible(AppiumBy.XPATH, usb_row_xpath, "USB notification row")
+            if row.get_attribute("selected") == "true":
+                break
+            self.adb.press_key("dpad_down")
+        self.adb.press_key("enter")
+
+        if not self.is_element_present(self.safeguard_any_pin_input):
+            option_selector = (
+                self.usb_transfer_files_option
+                if self.is_element_present(self.usb_transfer_files_option)
+                else self.usb_alternate_option
+            )
+            self.tap_with_scroll(option_selector, "USB transfer option")
+
+        self._assert_safeguard_pin_prompted("accessing USB options from My Notifications")
 
     ############ -- AppUpdater methods -- #############
     def scout_setup_appupdater_option_available(self):
@@ -393,12 +894,44 @@ class ScoutPage(MobileBasePage):
         )
         pin_field.click()
         pin_field.send_keys(pin)
-        self.tap_uiautomator(self.kiosk_pin_exit_button, "Exit button")
+        if self.is_element_present(self.kiosk_pin_exit_button):
+            self.tap_uiautomator(self.kiosk_pin_exit_button, "Exit button")
+        else:
+            self.adb.press_key("soft_right")
 
         assert self._wait_for_kiosk_state(False, timeout_s=20), (
             "Device did not exit Kiosk mode after entering PIN"
         )
         log.info("Exited Kiosk mode successfully.")
+
+    def verify_kiosk_localized_language(self, english_pin_hint: str = "Enter exit PIN") -> str:
+        """Verify Kiosk is active, device locale is non-English, and Exit PIN text is localized."""
+        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        locale = self.adb.get_device_locale()
+        assert locale and not locale.lower().startswith("en"), (
+            f"Device language is English ({locale!r}); set a non-English language on the device."
+        )
+        assert self.is_element_present(self.kiosk_exit_icon), (
+            "Kiosk exit icon (com.sonim.kiosk:id/exitKioskModeIV) is not visible"
+        )
+
+        self.tap_uiautomator(self.kiosk_exit_icon, "Exit Kiosk Mode icon")
+        try:
+            pin_text = self.wait_visible(
+                AppiumBy.ANDROID_UIAUTOMATOR,
+                self.kiosk_pin_input,
+                "Kiosk Exit PIN input",
+            ).text
+        finally:
+            self.adb.press_key("back")
+
+        localized_hint = (pin_text or "").strip()
+        assert localized_hint, "Kiosk Exit PIN input text is empty"
+        assert localized_hint.casefold() != english_pin_hint.casefold(), (
+            f"Kiosk Exit PIN input is still in English ({localized_hint!r}) for locale {locale!r}"
+        )
+        log.info(f"Kiosk Exit PIN input localized for locale '{locale}': {localized_hint!r}")
+        return localized_hint
         
 
     ############ -- MDM Helper methods -- #############
@@ -410,6 +943,376 @@ class ScoutPage(MobileBasePage):
     def scout_utilities_contacttransfer_option_available(self):
         assert self.find_with_scroll(self.scout_utilities_contacttransfer_option, "Scout Contact Transfer option not visible")
         log.info(f"DEBUG contacttransfer_information present immediately: {self.is_element_present(self.scout_utilities_contacttransfer_option)}")
+
+
+
+    def open_contact_transfer(self) -> None:
+        """Open Contact Transfer fresh from Scout -> Utilities and wait for it to load."""
+        self.adb.force_stop("com.android.documentsui")
+        self.adb.force_stop("com.google.android.documentsui")
+        self.adb.force_stop("com.sonim.scout.contact")
+        self.open_scout()
+        self.navigate_to_scout_menu("utilities")
+        self.scout_utilities_contacttransfer_option_available()
+        for attempt in range(2):
+            self.tap_with_scroll(self.scout_utilities_contacttransfer_option, "Contact Transfer")
+            if self.is_element_present(self.contact_transfer_package):
+                return
+            if attempt == 0 and self.is_element_present(self.scout_utilities_contacttransfer_option):
+                log.info("Contact Transfer tap did not open app yet; retrying tap.")
+                continue
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.contact_transfer_package,
+            "Contact Transfer app",
+        )
+
+    def _find_contact_transfer_option(self, selector: str, name: str):
+        if self.is_element_present(selector):
+            return self.wait_visible(
+                AppiumBy.ANDROID_UIAUTOMATOR,
+                selector,
+                f"Contact Transfer option '{name}'",
+            )
+        return self.find_with_scroll(selector, f"Contact Transfer option '{name}'")
+
+    def _return_to_contact_transfer_main(self, anchor_selector: str) -> None:
+        """Press right softkey or back if navigated away until `anchor_selector` is visible again."""
+        for key in ("soft_right", "back", "soft_right", "back"):
+            if self.is_element_present(anchor_selector):
+                return
+            self.adb.press_key(key)
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            anchor_selector,
+            "Contact Transfer main screen",
+        )
+
+    def verify_contact_transfer_options_accessible(self) -> list[str]:
+        """Verify all options in Contact Transfer are visible, enabled, and accessible."""
+        accessible = []
+        for name, selector in self.contact_transfer_options.items():
+            anchor = (
+                self.contact_transfer_options["VCF"]
+                if name == "Bluetooth"
+                else self.contact_transfer_options["Bluetooth"]
+            )
+            element = self._find_contact_transfer_option(selector, name)
+            assert element.is_displayed() and element.is_enabled(), (
+                f"Contact Transfer option '{name}' is not accessible"
+            )
+            element.click()
+            time.sleep(1)
+            self._return_to_contact_transfer_main(anchor)
+            accessible.append(name)
+            log.info(f"Contact Transfer option accessible: {name}")
+        return accessible
+
+    @staticmethod
+    def _is_transfer_in_progress(notif: dict) -> bool:
+        progress, progress_max = notif.get("progress"), notif.get("progress_max")
+        if progress_max and progress is not None and progress < progress_max:
+            return True
+        if notif.get("has_cancel"):
+            return True
+        combined = f"{notif.get('title', '')} {notif.get('text', '')}".casefold()
+        return any(word in combined for word in ("importing", "transferring", "sending", "receiving"))
+
+    @staticmethod
+    def _is_transfer_successful(notif: dict) -> bool:
+        combined = f"{notif.get('title', '')} {notif.get('text', '')} {notif.get('big_text', '')}".casefold()
+        failure_words = ("fail", "error", "cancel", "abort", "unable")
+        if any(word in combined for word in failure_words):
+            return False
+        success_words = ("completed", "complete", "success", "imported", "transferred")
+        return any(word in combined for word in success_words)
+
+    def verify_contact_transfer_notifications(
+        self,
+        start_timeout_s: int = 90,
+        completion_timeout_s: int = 300,
+        initial_notifications: list[dict] | None = None,
+    ) -> dict:
+        """1) Verify transferring notification & icon appear; 2) wait for completion and assert success."""
+        pkg = "com.sonim.scout.contact"
+        initial = self.adb.get_package_notifications(pkg) if initial_notifications is None else initial_notifications
+        stale_key = None
+        if initial and not self._is_transfer_in_progress(initial[0]):
+            stale_key = (initial[0]["when"], initial[0]["title"], initial[0]["text"], initial[0]["big_text"])
+
+        transferring_notif = None
+        summary_notif = None
+        last_keepalive = time.monotonic()
+
+        # Step 1: Check transferring notification appears in the notification bar
+        start_deadline = time.monotonic() + start_timeout_s
+        while time.monotonic() < start_deadline:
+            records = self.adb.get_package_notifications(pkg)
+            if records:
+                notif = records[0]
+                key = (notif["when"], notif["title"], notif["text"], notif["big_text"])
+                if key != stale_key:
+                    assert notif["icon"], "Contact Transfer notification posted without an icon"
+                    if self._is_transfer_in_progress(notif):
+                        transferring_notif = notif
+                        log.info(
+                            f"Transferring notification detected: icon={notif['icon']} "
+                            f"title={notif['title']!r} text={notif['text']!r}"
+                        )
+                    else:
+                        summary_notif = notif
+                    break
+            time.sleep(0.25)
+
+        assert transferring_notif is not None or summary_notif is not None, (
+            f"Contact transferring notification did not appear within {start_timeout_s}s"
+        )
+
+        # Step 2: Wait for transfer to finish and confirm it succeeded
+        if summary_notif is None:
+            end_deadline = time.monotonic() + completion_timeout_s
+            while time.monotonic() < end_deadline:
+                records = self.adb.get_package_notifications(pkg)
+                assert records, "Contact transferring notification disappeared without a completion notification"
+                notif = records[0]
+                if not self._is_transfer_in_progress(notif):
+                    summary_notif = notif
+                    break
+                if time.monotonic() - last_keepalive >= 60:
+                    self.is_element_present(self.scout_utilities_contacttransfer_option)
+                    last_keepalive = time.monotonic()
+                time.sleep(0.5)
+
+        assert summary_notif is not None, (
+            f"Contact transfer did not finish within {completion_timeout_s}s"
+        )
+        assert summary_notif["icon"], "Completed Contact Transfer notification has no icon"
+        summary_text = (summary_notif["big_text"] or summary_notif["text"] or summary_notif["title"]).strip()
+        assert self._is_transfer_successful(summary_notif), (
+            f"Contact transfer did not succeed: title={summary_notif['title']!r}, text={summary_text!r}"
+        )
+
+        log.info(
+            f"Contact transfer succeeded (saw_progress={transferring_notif is not None}): "
+            f"icon={summary_notif['icon']} title={summary_notif['title']!r} summary={summary_text!r}"
+        )
+        return {"saw_progress": transferring_notif is not None, "notification": summary_notif}
+
+    def verify_contact_transfer_history_screen(self) -> dict:
+        """Wait for contact transfer completion, then verify History summary screen elements."""
+        result = self.verify_contact_transfer_notifications()
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.contact_transfer_history_elements["container"],
+            "Contact Transfer History container",
+        )
+        missing = [
+            name
+            for name, selector in self.contact_transfer_history_elements.items()
+            if not self.is_element_present(selector)
+        ]
+        assert not missing, f"Contact Transfer History screen missing expected elements: {missing}"
+        log.info("Contact Transfer History summary screen verified.")
+        return result
+
+    def access_contact_transfer_bluetooth_and_verify_scan(self, timeout_s: int = 20) -> None:
+        """Open Contact Transfer -> Import via Bluetooth and verify device scans for Bluetooth."""
+        self.open_contact_transfer()
+        bluetooth_el = self._find_contact_transfer_option(
+            self.contact_transfer_options["Bluetooth"],
+            "Bluetooth",
+        )
+        assert bluetooth_el.is_displayed() and bluetooth_el.is_enabled(), (
+            "Import via Bluetooth option is not accessible in Contact Transfer"
+        )
+        bluetooth_el.click()
+
+        for _ in range(2):
+            if self.adb.is_bluetooth_enabled() and self.is_element_present(self.contact_transfer_bt_screen):
+                break
+            if self.is_element_present(self.contact_transfer_bt_allow_button):
+                self.tap_uiautomator(self.contact_transfer_bt_allow_button, "Allow Bluetooth / permission")
+
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.contact_transfer_bt_screen,
+            "Contact Transfer Bluetooth scan screen",
+        )
+
+        if not self.adb.is_bluetooth_discovering() and not self.is_element_present(self.contact_transfer_bt_scanning):
+            if self.is_element_present(self.contact_transfer_bt_scan_button):
+                self.tap_uiautomator(self.contact_transfer_bt_scan_button, "Bluetooth Scan button")
+
+        deadline = time.monotonic() + timeout_s
+        scanning_started = False
+        while time.monotonic() < deadline:
+            if self.adb.is_bluetooth_discovering() or self.is_element_present(self.contact_transfer_bt_scanning):
+                scanning_started = True
+                break
+            time.sleep(0.5)
+
+        assert scanning_started, "Device did not start scanning for Bluetooth in Contact Transfer"
+        log.info("Contact Transfer Bluetooth option accessed and Bluetooth scanning verified.")
+
+    def access_contact_transfer_file_storage(
+        self,
+        option_name: str = "VCF",
+        extension: str = ".vcf",
+        timeout_s: int = 20,
+    ) -> None:
+        """Open Contact Transfer -> Import via `option_name` and verify storage folder/chooser opens."""
+        self.open_contact_transfer()
+        option_el = self._find_contact_transfer_option(
+            self.contact_transfer_options[option_name],
+            option_name,
+        )
+        assert option_el.is_displayed() and option_el.is_enabled(), (
+            f"Import via {option_name} option is not accessible in Contact Transfer"
+        )
+        option_el.click()
+
+        escaped_ext = re.escape(extension).replace("\\", "\\\\")
+        ext_selector = f'new UiSelector().textMatches("(?is).*{escaped_ext}.*")'
+        deadline = time.monotonic() + timeout_s
+        navigated = False
+        while time.monotonic() < deadline:
+            if (
+                self.is_element_present(self.contact_transfer_storage_picker)
+                or self.is_element_present(ext_selector)
+                or self.is_element_present(self.contact_transfer_storage_text)
+            ):
+                navigated = True
+                break
+            if self.is_element_present(self.contact_transfer_bt_allow_button):
+                self.tap_uiautomator(self.contact_transfer_bt_allow_button, f"Allow {option_name} storage permission")
+            time.sleep(0.5)
+
+        assert navigated, f"Device did not navigate to storage folder to choose {extension} file"
+        log.info(f"Contact Transfer {option_name} option accessed and storage folder verified ({extension}).")
+
+    def _select_contact_transfer_download_file(self, filename: str) -> None:
+        file_selector = f'new UiSelector().text("{filename}")'
+        if self.is_element_present(file_selector):
+            self.tap_uiautomator(file_selector, f"file {filename}")
+            return
+        if self.is_element_present(self.contact_transfer_show_roots):
+            self.tap_uiautomator(self.contact_transfer_show_roots, "Show roots")
+        if self.is_element_present(self.contact_transfer_downloads_folder):
+            self.tap_uiautomator(self.contact_transfer_downloads_folder, "Downloads folder")
+        self.tap_with_scroll(file_selector, f"file {filename}")
+
+    def _select_all_and_import_contacts(self) -> dict:
+        select_all = self.tap_uiautomator(self.contact_transfer_select_all_check, "Select All checkbox")
+        assert select_all.get_attribute("checked") == "true", "Select All checkbox was not enabled"
+        row_checkbox = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.contact_transfer_row_checkbox,
+            "Contact row checkbox",
+        )
+        assert row_checkbox.get_attribute("checked") == "true", "Contacts were not selected after Select All"
+
+        ok_btn = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.contact_transfer_ok_button_enabled,
+            "Contact Transfer OK button",
+        )
+        baseline = self.adb.get_package_notifications("com.sonim.scout.contact")
+        ok_btn.click()
+        time.sleep(1)
+        if (
+            self.adb.get_package_notifications("com.sonim.scout.contact") == baseline
+            and self.is_element_present(self.contact_transfer_ok_button_enabled)
+        ):
+            self.tap_uiautomator(self.contact_transfer_ok_button_enabled, "Contact Transfer OK button (retry)")
+        return self.verify_contact_transfer_notifications(initial_notifications=baseline)
+
+    def _tap_dialog_option(self, option_text: str) -> None:
+        """Tap an item in an open Contact Transfer dialog, scrolling only if needed."""
+        selector = f'new UiSelector().text("{option_text}")'
+        if self.is_element_present(selector):
+            self.tap_uiautomator(selector, option_text)
+        else:
+            self.tap_with_scroll(selector, option_text)
+
+    def _select_mdb_mapping(
+        self,
+        contacts_type: str,
+        name_column: str,
+        number_column: str,
+    ) -> None:
+        """Select the MDB table and name/number columns when prompted during MDB import."""
+        self._tap_dialog_option(contacts_type)
+        self._tap_dialog_option(name_column)
+        if self.is_text_present("Select number from"):
+            self._tap_dialog_option(number_column)
+
+    def import_contact_transfer_mdb_file(
+        self,
+        filename: str = "ECSDatabase (2).mdb",
+        contacts_type: str = "Device Contacts",
+        name_column: str = "Contact Name",
+        number_column: str = "Contact Number",
+    ) -> dict:
+        """Select `filename` from Downloads via MDB, select all contacts, tap OK, and verify import."""
+        self.access_contact_transfer_file_storage("MDB", ".MDB")
+        self._select_contact_transfer_download_file(filename)
+        self._select_mdb_mapping(contacts_type, name_column, number_column)
+
+        result = self._select_all_and_import_contacts()
+        log.info(f"Imported MDB file {filename!r} via Select All successfully.")
+        return result
+
+    def import_contact_transfer_file(self, option_name: str, extension: str, filename: str) -> dict:
+        """Select `filename` from Downloads via `option_name`, select all contacts, tap OK, and verify import."""
+        self.access_contact_transfer_file_storage(option_name, extension)
+        self._select_contact_transfer_download_file(filename)
+        result = self._select_all_and_import_contacts()
+        log.info(f"Imported {option_name} file {filename!r} via Select All successfully.")
+        return result
+
+    def import_contact_transfer_vcf_file(self, filename: str = "mvgos_aman_1 (2) 5.vcf") -> dict:
+        """Select `filename` from Downloads via VCF, select all contacts, tap OK, and verify import."""
+        return self.import_contact_transfer_file("VCF", ".vcf", filename)
+
+    def import_contact_transfer_csv_file(self, filename: str = "template_prov_contact_transfer.csv") -> dict:
+        """Select `filename` from Downloads via CSV, select all contacts, tap OK, and verify import."""
+        return self.import_contact_transfer_file("CSV", ".csv", filename)
+
+    def review_and_delete_duplicate_contacts(
+        self,
+        option_name: str = "CSV",
+        extension: str = ".csv",
+        filename: str = "template_prov_contact_transfer.csv",
+        contacts_type: str | None = None,
+        name_column: str | None = None,
+        number_column: str | None = None,
+    ) -> dict:
+        """Select `filename`, verify Duplicate popup (Delete/Review), tap Review -> Delete, and import rest."""
+        self.access_contact_transfer_file_storage(option_name, extension)
+        self._select_contact_transfer_download_file(filename)
+
+        if contacts_type and name_column and number_column:
+            self._select_mdb_mapping(contacts_type, name_column, number_column)
+
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.contact_transfer_duplicate_title,
+            "Duplicate contacts popup",
+        )
+        assert self.is_element_present(self.contact_transfer_duplicate_delete_button), (
+            "Duplicate popup Delete button (android:id/button2) is not visible"
+        )
+        assert self.is_element_present(self.contact_transfer_duplicate_review_button), (
+            "Duplicate popup Review button (android:id/button1) is not visible"
+        )
+
+        self.tap_uiautomator(self.contact_transfer_duplicate_review_button, "Review duplicate contacts")
+        self.tap_uiautomator(self.contact_transfer_review_delete_button, "Delete duplicate contacts")
+
+        result = self._select_all_and_import_contacts()
+        log.info(f"Reviewed and deleted duplicate contacts for {filename!r}, and imported remaining contacts.")
+        return result
+
 
     ############ -- NEXA BLE Connect methods -- #############
     def scout_utilities_nexableconnect_option_available(self):

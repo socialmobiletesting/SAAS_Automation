@@ -129,7 +129,17 @@ def test_app_updater_no_update_refreshes_last_checked(scout_page):
 @allure.story("Verify whether Kiosk mode is applied on the device")
 @pytest.mark.mobile
 def test_kiosk_mode_applied_on_device(scout_page):
-    """Verify on-device whether Kiosk mode is applied using the Kiosk parent layout."""
+    
+    """
+    Test Steps:
+       1.DUT should be flashed with appropriate latest software.
+       2.Create OTA for kiosk mode resource
+       3Login as Enterprise Admin,Create OTA for kiosk mode resources
+       
+       Expected Results:
+         1. Kiosk mode should be applied on the device.
+       
+       """
     with allure.step("Check if Kiosk mode is applied on the device"):
         in_kiosk = scout_page.is_kiosk_applied()
         print("Device is in Kiosk mode." if in_kiosk else "Device is not in Kiosk mode.")
@@ -141,7 +151,19 @@ def test_kiosk_mode_applied_on_device(scout_page):
 @allure.story("Verify Kiosk mode is enabled and whitelisted apps are displayed on Homescreen")
 @pytest.mark.mobile
 def test_kiosk_whitelisted_apps_displayed_on_homescreen(scout_page):
-    """Verify Kiosk mode is active and whitelisted apps appear on the homescreen."""
+
+    """
+    Test Steps:
+        1.DUT should be flashed with appropriate latest software.
+        2.Create OTA for kiosk mode resource
+        3.Login as Enterprise Admin,Create OTA for kiosk mode resources
+        4.add the whitelisted apps in the Kiosk mode resource
+        5. Apply the Kiosk mode resource on the device.
+
+    Expected Results:
+        1. Kiosk mode should be enabled on the device.
+        2. The whitelisted apps should be displayed on the device homescreen.
+    """
     expected_apps = list(settings.test_data.kiosk_whitelisted_apps)
 
     with allure.step(f"Verify Kiosk mode and whitelisted apps on homescreen: {expected_apps}"):
@@ -153,7 +175,21 @@ def test_kiosk_whitelisted_apps_displayed_on_homescreen(scout_page):
 @allure.story("Verify Kiosk notification icon is visible and opens notifications")
 @pytest.mark.mobile
 def test_kiosk_notification_opens_on_device(scout_page):
-    """Verify Kiosk mode is enabled, notification icon is present, and tapping it opens notifications."""
+
+
+    """
+    Test Steps:
+        1.DUT should be flashed with appropriate latest software.
+        2.Create OTA for kiosk mode resource
+        3.Login as Enterprise Admin,Create OTA for kiosk mode resources
+        4.enable the notification icon in the Kiosk mode resource
+        5. Apply the Kiosk mode resource on the device.
+
+    Expected Results:
+         1.notification icon should be visible on the device.
+         2. Tapping the notification icon should open the notifications panel.
+    """
+
     with allure.step("Check Kiosk mode, tap notification icon, and verify notifications open"):
         scout_page.open_and_verify_kiosk_notifications()
         print("Kiosk notification icon clicked and notification panel verified.")
@@ -163,7 +199,19 @@ def test_kiosk_notification_opens_on_device(scout_page):
 @allure.story("Verify Kiosk Schedule Settings applies at Start Time and exits at End Time")
 @pytest.mark.mobile
 def test_kiosk_schedule_start_and_end_time(scout_page):
-    """Wait for the scheduled Start Time and End Time on the device clock and verify Kiosk enters and exits."""
+    """
+    Test Steps:
+        1.DUT should be flashed with appropriate latest software.
+        2.Create OTA for kiosk mode resource
+        3.Login as Enterprise Admin,Create OTA for kiosk mode resources
+        4.Set the Kiosk schedule start and end times in the mambo IOT.
+        5. Apply the Kiosk mode resource on the device.
+
+    Expected Results:
+        1.Kiosk mode should be enabled on the device.
+        2.Kiosk mode should start at the specified start time.
+        3.Kiosk mode should exit at the specified end time.
+    """
     start_time = settings.test_data.kiosk_start_time
     end_time = settings.test_data.kiosk_end_time
     assert start_time and end_time, (
@@ -181,7 +229,453 @@ def test_kiosk_schedule_start_and_end_time(scout_page):
 @allure.story("User should be able to exit from Kiosk mode using PIN")
 @pytest.mark.mobile
 def test_exit_kiosk_mode_with_pin(scout_page):
-    """Tap Exit Kiosk Mode, enter PIN 1234, submit, and confirm device exits Kiosk mode."""
+
+
+    """
+    Test Steps:
+        1.DUT should be flashed with appropriate latest software.
+        2.Create OTA for kiosk mode resource
+        3.Login as Enterprise Admin,Create OTA for kiosk mode resources
+        4. Apply the Kiosk mode resource on the device.
+        5. Enter the Kiosk Exit PIN and exit Kiosk mode.
+
+    Expected Results:
+           1.when the user enters the correct Kiosk Exit PIN,
+            the device should exit Kiosk mode and return to the home screen.
+    """
     with allure.step("Exit Kiosk mode using PIN 1234 and verify Kiosk is exited"):
         scout_page.exit_kiosk_mode(pin="1234")
         print("Exited Kiosk mode successfully.")
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("Verify Kiosk UI reflects non-English device language")
+@pytest.mark.mobile
+def test_kiosk_supports_device_language(scout_page):
+
+    """
+    Test Steps:
+        1.DUT should be flashed with appropriate latest software.
+        2.Create OTA for kiosk mode resource
+        3.Login as Enterprise Admin,Create OTA for kiosk mode resources
+        4. Apply the Kiosk mode resource on the device.
+        5. Verify the Kiosk Exit PIN prompt is localized for the device language.
+          
+    Expected Results:
+           1.when the device is set to a non-English language
+           every whitelisted app and the Kiosk Exit PIN prompt should be localized for that language.
+    """
+    
+    with allure.step("Check Kiosk mode, device locale, and localized Exit PIN input text"):
+        if os.getenv("KIOSK_WHITELISTED_APPS"):
+            scout_page.verify_kiosk_whitelisted_apps(list(settings.test_data.kiosk_whitelisted_apps))
+        localized_hint = scout_page.verify_kiosk_localized_language()
+        print(f"Kiosk localized Exit PIN prompt: {localized_hint!r}")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Check all options are accessible in Contact Transfer application")
+@pytest.mark.mobile
+def test_contact_transfer_all_options_accessible(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Verify all options are accessible.
+
+    Expected Results:
+           1.All options in Contact Transfer should be accessible.
+    """
+    with allure.step("Open Contact Transfer from Scout Utilities tab"):
+        scout_page.open_contact_transfer()
+
+    with allure.step("Access all options present in Contact Transfer"):
+        accessible = scout_page.verify_contact_transfer_options_accessible()
+        print(f"Contact Transfer accessible options: {accessible}")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Verify notification bar icon during transfer and summary notification after transfer")
+@pytest.mark.mobile
+def test_contact_transfer_notification_icon_and_summary(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Initiate a contact transfer and observe the notification bar icon.
+        5.After transfer completion, check for a summary notification.
+
+    Expected Results:
+            1.Notification bar icon should be visible during transfer.
+            2.After transfer completion, a summary notification should be displayed.
+
+    """
+    with allure.step("Monitor Contact Transfer notification bar icon and post-transfer summary"):
+        result = scout_page.verify_contact_transfer_notifications()
+        notif = result["notification"]
+        print(
+            f"saw_progress={result['saw_progress']}, icon={notif['icon']}, "
+            f"title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}"
+        )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Ensure Summary of Contacts transferred is displayed in History screen")
+@pytest.mark.mobile
+def test_contact_transfer_summary_displayed_in_history(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Initiate a contact transfer.
+        5.Wait for transfer completion.
+        6.Navigate to History screen.
+        7.Verify the summary of the transferred contacts is displayed.
+
+    Expected Results:
+            1.Summary of transferred contacts should be displayed in the History screen.
+
+    """
+    with allure.step("Wait for transfer completion and verify History screen summary"):
+        result = scout_page.verify_contact_transfer_history_screen()
+        notif = result["notification"]
+        print(f"History screen verified after transfer: {(notif['big_text'] or notif['text'])!r}")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Verify user can access Import via Bluetooth and device scans for Bluetooth")
+@pytest.mark.mobile
+def test_contact_transfer_bluetooth_scan(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Access Import via Bluetooth.
+        5.Verify device scans for Bluetooth.
+
+    Expected Results:
+            1.Device should scan for Bluetooth devices.
+
+    """
+    with allure.step("Access Import via Bluetooth and verify Bluetooth scanning"):
+        scout_page.access_contact_transfer_bluetooth_and_verify_scan()
+        print("Contact Transfer Bluetooth option accessed and Bluetooth scan verified.")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Verify user can access Import via VCF and navigate to storage folder")
+@pytest.mark.mobile
+def test_contact_transfer_vcf_storage_navigation(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Access Import via VCF.
+
+    Expected Results:
+            1.Device should navigate to the storage folder when importing via VCF.
+
+    """
+    with allure.step("Access Import via VCF and verify storage folder opens"):
+        scout_page.access_contact_transfer_file_storage("VCF", ".vcf")
+        print("Contact Transfer VCF option accessed and storage folder verified.")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Verify user can access Import via MDB and navigate to storage folder")
+@pytest.mark.mobile
+def test_contact_transfer_mdb_storage_navigation(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Access Import via MDB.
+        
+
+    Expected Results:
+            1.Device should navigate to the storage folder when importing via MDB.
+
+    """
+    with allure.step("Access Import via MDB and verify storage folder opens"):
+        scout_page.access_contact_transfer_file_storage("MDB", ".MDB")
+        print("Contact Transfer MDB option accessed and storage folder verified.")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Select MDB file from Download, enable Select All, tap OK, and import contacts")
+@pytest.mark.mobile
+def test_contact_transfer_mdb_import_select_all(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Select MDB file.
+        5.Enable Select All.
+        6.Tap OK.
+        7.Verify import.
+
+    Expected Results:
+            1.Contacts should be imported successfully.
+
+    """
+    with allure.step("Select ECSDatabase (2).mdb, enable Select All, and import contacts"):
+        result = scout_page.import_contact_transfer_mdb_file("ECSDatabase (2).mdb")
+        notif = result["notification"]
+        print(f"MDB import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Select VCF file from Download, enable Select All, tap OK, and import contacts")
+@pytest.mark.mobile
+def test_contact_transfer_vcf_import_select_all(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Select VCF file.
+        5.Enable Select All.
+        6.Tap OK.
+        7.Verify import.
+
+    Expected Results:
+            1.Contacts should be imported successfully.
+
+    """
+    with allure.step("Select mvgos_aman_1 (2) 5.vcf, enable Select All, and import contacts"):
+        result = scout_page.import_contact_transfer_vcf_file("mvgos_aman_1 (2) 5.vcf")
+        notif = result["notification"]
+        print(f"VCF import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Select CSV file from Download, enable Select All, tap OK, and import contacts")
+@pytest.mark.mobile
+def test_contact_transfer_csv_import_select_all(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Select CSV file from Download.
+        5.Enable Select All.
+        6.Tap OK.
+        7.Verify import.
+
+    Expected Results:
+            1.Contacts should be imported successfully.
+
+    """
+    with allure.step("Select template_prov_contact_transfer.csv, enable Select All, and import contacts"):
+        result = scout_page.import_contact_transfer_csv_file("template_prov_contact_transfer.csv")
+        notif = result["notification"]
+        print(f"CSV import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Select Review on duplicate contacts popup, delete duplicates, and import remaining CSV contacts")
+@pytest.mark.mobile
+def test_contact_transfer_csv_duplicate_review_and_delete(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Select CSV file from Download.
+        5.Select Review on duplicate contacts popup.
+        6.Delete duplicates.
+        7.Enable Select All.
+        8.Tap OK.
+        9.Verify import.
+
+    Expected Results:
+            1.delete duplicates and remaining contacts should be imported successfully.
+
+    """
+    with allure.step("Review and delete duplicate contacts from CSV, then import remaining contacts"):
+        result = scout_page.review_and_delete_duplicate_contacts("CSV", ".csv", "template_prov_contact_transfer.csv")
+        notif = result["notification"]
+        print(f"Duplicate review & import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Select Review on duplicate contacts popup, delete duplicates, and import remaining MDB contacts")
+@pytest.mark.mobile
+def test_contact_transfer_mdb_duplicate_review_and_delete(scout_page):
+    """
+    Test Steps:
+        1.Open Scout application.
+        2.Navigate to Utilities tab.
+        3.Select Contact Transfer.
+        4.Select MDB file.
+        5.Select Review on duplicate contacts popup.
+        6.Delete duplicates.
+        7.Enable Select All.
+        8.Tap OK.
+        9.Verify import.
+
+    Expected Results:
+            1.delete duplicates and remaining contacts should be imported successfully.
+
+    """
+    with allure.step("Review and delete duplicate contacts from MDB, then import remaining contacts"):
+        result = scout_page.review_and_delete_duplicate_contacts(
+            "MDB",
+            ".MDB",
+            "Contacts_DuplicateTest.mdb",
+            contacts_type="Contacts",
+            name_column="FirstName",
+            number_column="Phone",
+        )
+        notif = result["notification"]
+        print(f"MDB duplicate review & import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+
+
+@allure.feature("SafeGuard")
+@allure.story("Check all options present in SafeGuard application")
+@pytest.mark.mobile
+def test_safeguard_all_options_displayed(scout_page):
+    """
+    Test Steps:
+        1. Launch the SafeGuard application.
+        2. Check for all the options present in SafeGuard application.
+
+    Expected Results:
+        Following options should be displayed to the user:
+        Activation, Applications, Features, Change PIN,
+        Application PIN Timeout, Version, Help.
+    """
+    with allure.step("Launch SafeGuard application from Scout Setup tab"):
+        scout_page.open_safeguard()
+
+    with allure.step("Verify all expected options are displayed in SafeGuard"):
+        displayed = scout_page.verify_safeguard_options_displayed()
+        print(f"SafeGuard displayed options: {displayed}")
+
+
+@allure.feature("SafeGuard")
+@allure.story("Navigate to SafeGuard Applications and verify installed applications are listed")
+@pytest.mark.mobile
+def test_safeguard_applications_listed(scout_page):
+    """
+    Test Steps:
+        1. Launch the SafeGuard application.
+        2. Activate SafeGuard if needed (PIN 1234 + soft_right 362).
+        3. Navigate to Applications (PIN 1234 + soft_right 362) and observe.
+
+    Expected Results:
+        All applications along with installed applications (Settings, NEXA Scout)
+        are listed in SafeGuard Applications.
+    """
+    with allure.step("Launch SafeGuard from Scout Setup tab"):
+        scout_page.open_safeguard()
+
+    with allure.step("Activate SafeGuard, open Applications, and verify Settings & NEXA Scout are listed"):
+        listed_apps = scout_page.verify_safeguard_applications_listed(["Settings", "NEXA Scout"], pin="1234")
+        print(f"SafeGuard Applications verified: {listed_apps}")
+
+
+@allure.feature("SafeGuard")
+@allure.story("When SafeGuard Activation is Off, restricted and enabled apps open without PIN prompt")
+@pytest.mark.mobile
+def test_safeguard_activation_off_no_pin_prompt(scout_page):
+    """
+    Test Steps:
+        1. Open SafeGuard, ensure a restricted app (Calculator) and enabled app (Settings).
+        2. Turn SafeGuard Activation Off (entering PIN 1234 + soft_right 362).
+        3. Access restricted and enabled applications and observe.
+
+    Expected Results:
+        PIN screen should not be prompted when user tries to access applications.
+    """
+    with allure.step("Launch SafeGuard from Scout Setup tab"):
+        scout_page.open_safeguard()
+
+    with allure.step("Turn SafeGuard Activation Off and access Calculator & Settings without PIN prompt"):
+        verified_apps = scout_page.verify_no_pin_prompt_when_activation_off(
+            restricted_app=("Calculator", "com.android.calculator2"),
+            enabled_app=("Settings", "com.android.settings"),
+            pin="1234",
+        )
+        print(f"Accessed applications with SafeGuard Activation OFF (no PIN prompt): {verified_apps}")
+
+
+@allure.feature("SafeGuard")
+@allure.story("PIN screen is prompted when trying to change restricted Bluetooth status in Settings")
+@pytest.mark.mobile
+def test_safeguard_bluetooth_change_prompts_pin(scout_page):
+    """
+    Test Steps:
+        1. Ensure SafeGuard Bluetooth restriction is enabled by user/precondition.
+        2. Go to Menu > Settings > Bluetooth (Connected devices > Connection preferences > Bluetooth).
+        3. Try to change Bluetooth status and observe.
+
+    Expected Results:
+        PIN screen should be prompted when user tries to access/change Bluetooth status.
+    """
+    with allure.step("Open Settings -> Bluetooth, toggle Bluetooth, and verify SafeGuard PIN prompt"):
+        scout_page.verify_bluetooth_change_prompts_safeguard_pin()
+        print("PIN screen prompted when attempting to change Bluetooth status.")
+
+
+@allure.feature("SafeGuard")
+@allure.story("PIN screen is prompted when accessing restricted USB transfer options from My Notifications")
+@pytest.mark.mobile
+def test_safeguard_usb_option_prompts_pin(scout_page):
+    """
+    Test Steps:
+        1. Go to Homescreen > My Notifications.
+        2. Select USB notification (Charging this device / USB file transfer turned on).
+        3. Access Use USB to > Transfer files or any other option and observe.
+
+    Expected Results:
+        PIN screen should be prompted when user tries to access USB options.
+    """
+    with allure.step("Open My Notifications -> USB notification -> Use USB to and verify SafeGuard PIN prompt"):
+        scout_page.verify_usb_option_prompts_safeguard_pin()
+        print("PIN screen prompted when attempting to access USB options.")
+
+
+@allure.feature("SafeGuard")
+@allure.story("PIN screen is prompted when trying to change Wi-Fi status while SafeGuard is ON")
+@pytest.mark.mobile
+def test_safeguard_wifi_change_prompts_pin(scout_page):
+    """
+    Test Steps:
+        1. Ensure SafeGuard is enabled on the device.
+        2. Go to Menu > Settings > Network & internet > Internet (Wi-Fi).
+        3. Try to change Wi-Fi status and observe.
+
+    Expected Results:
+        PIN screen should be prompted when user tries to change Wi-Fi status.
+    """
+    with allure.step("Open Settings -> Network & internet -> Internet, toggle Wi-Fi, and verify SafeGuard PIN prompt"):
+        scout_page.verify_wifi_change_prompts_safeguard_pin()
+        print("PIN screen prompted when attempting to change Wi-Fi status.")
+
+
+@allure.feature("SafeGuard")
+@allure.story("Restricted app PIN prompt follows Application PIN Timeout setting")
+@pytest.mark.mobile
+def test_safeguard_application_pin_timeout(scout_page):
+    """
+    Test Steps:
+        1. Check SafeGuard Activation is ON (fail if OFF).
+        2. Check Settings is restricted in SafeGuard -> Applications (fail if OFF).
+        3. Check Application PIN Timeout setting (Immediate / 30 Seconds / 1 Minute).
+        4. Homescreen > Open Settings > Enter PIN > Back to home screen > Access Settings
+           before and after the configured timeout and verify PIN prompt behavior.
+
+    Expected Results:
+        SafeGuard PIN screen is prompted according to the Application PIN Timeout setting.
+    """
+    with allure.step("Verify SafeGuard ON, Settings restricted, and Application PIN Timeout behavior"):
+        label, seconds = scout_page.verify_application_pin_timeout("Settings", "com.android.settings", pin="1234")
+        print(f"Application PIN Timeout verified for {label!r} ({seconds}s).")
