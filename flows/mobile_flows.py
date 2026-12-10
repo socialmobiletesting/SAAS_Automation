@@ -39,6 +39,34 @@ def enable_developer_options_via_build_number_taps(settings_page: SettingsPage) 
             "Developer Options was expected to be enabled on-device but is not."
         )
 
+def applications_listed_under_the_setup_tabs(scoutpage: ScoutPage):
+    scoutpage.open_scout()
+    scoutpage.navigate_to_scout_menu("setup")
+    scoutpage.scout_setup_safeguard_option_available()
+    scoutpage.scout_setup_appupdater_option_available()
+    scoutpage.scout_setup_kiosk_option_available()
+    scoutpage.scout_setup_mdmhelper_option_available()
+
+def applications_listed_under_the_utilities_tabs(scoutpage: ScoutPage):
+    scoutpage.navigate_to_scout_menu("utilities")
+    scoutpage.scout_utilities_contacttransfer_option_available()
+    scoutpage.scout_utilities_nexableconnect_option_available()
+    scoutpage.scout_utilities_callscreening_option_available()
+    scoutpage.scout_utilities_stealthmode_option_available()
+    scoutpage.scout_utilities_devicesettings_option_available()
+    scoutpage.scout_utilities_repeatnotifications_option_available()
+    scoutpage.scout_utilities_usbcconnect_option_available()
+
+def applications_listed_under_the_support_tabs(scoutpage: ScoutPage):
+    scoutpage.navigate_to_scout_menu("support")
+    scoutpage.scout_support_remotesupport_option_available()
+    scoutpage.scout_support_nexacare_option_available()
+    scoutpage.scout_support_warranty_registration_option_available()
+    scoutpage.scout_support_srlc_option_available()
+    scoutpage.scout_support_deviceinformation_option_available()
+    scoutpage.scout_support_scoutinformation_option_available()
+    scoutpage.scout_support_supportcontact_option_available()
+
 
 
 
