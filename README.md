@@ -300,3 +300,7 @@ $env:MOBILE_DEVICE_NAME="X530"; $env:MOBILE_UDID="5f9b0d0b"; pytest tests/mobile
 "stealth mode TC-64 device test: change random Profile volumes, enable Stealth Mode, and verify Settings matches"
 $env:MOBILE_DEVICE_NAME="X530"; $env:MOBILE_UDID="5f9b0d0b"; pytest tests/mobile/test_device_settings_validation.py::test_stealth_mode_linked_with_settings_tc64_on_device -q -s
 
+
+"stealth mode TC-66 device test: open Scout -> Stealth Mode -> Settings and verify all options are viewable"
+pytest tests/mobile/test_device_settings_validation.py::test_stealth_mode_settings_viewable_tc66_on_device -q -s
+

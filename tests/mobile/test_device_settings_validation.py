@@ -728,3 +728,19 @@ def test_stealth_mode_linked_with_settings_tc64_on_device(scout_page):
     with allure.step("Randomize Stealth Mode Profile volumes, enable Stealth Mode, and verify Android Settings"):
         result = scout_page.verify_stealth_mode_linked_with_settings(pin=pin)
         print(f"Stealth Mode linked with Android Settings verified: {result}")
+
+
+@allure.feature("Stealth Mode")
+@allure.story("TC-66: Verify user is able to view all options in Stealth Mode Settings")
+@pytest.mark.mobile
+def test_stealth_mode_settings_viewable_tc66_on_device(scout_page):
+    """
+    Test Steps:
+        1. Launch Sonim SCOUT -> Utilities -> Stealth Mode (`new UiSelector().text("Stealth Mode")`).
+        2. Open Settings (`com.sonim.scout.stealthmode:id/activity_main_settings_layout`).
+        3. Verify all options (`Lock Stealth Mode`, `Set PIN`, `Vibrate on Stealth Mode`) and their
+           switches/controls are visible and viewable.
+    """
+    with allure.step("Open Stealth Mode -> Settings and verify all Settings options are viewable"):
+        result = scout_page.verify_stealth_mode_settings_viewable()
+        print(f"Stealth Mode Settings options viewable on device: {result}")

@@ -205,6 +205,12 @@ class ScoutPage(MobileBasePage):
         self.stealth_settings_lock_switch = (
             'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/lock_stealth_mode_switch")'
         )
+        self.stealth_settings_change_pin_layout = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/change_pin_layout")'
+        )
+        self.stealth_settings_vibrate_switch = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/vibrate_on_stealth_mode_switch")'
+        )
         self.stealth_profile_features = {
             "Display": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/display_text")',
             "Display Brightness": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/display_brightness_text")',
@@ -1824,6 +1830,32 @@ class ScoutPage(MobileBasePage):
             f"(expected={expected_settings}, actual={actual_settings})"
         )
         return {"expected_profile": expected_settings, "actual_settings": actual_settings}
+
+    def verify_stealth_mode_settings_viewable(self) -> dict[str, object]:
+        """
+        TC-66: Open Scout -> Utilities -> Stealth Mode -> Settings (`activity_main_settings_layout`)
+        and verify every Stealth Mode Settings option (`Lock Stealth Mode`, `Set PIN`,
+        `Vibrate on Stealth Mode`) and its controls are visible/viewable.
+        """
+        self.open_stealth_mode()
+        self.tap_uiautomator(self.stealth_mode_settings_layout, "Stealth Mode Settings option")
+
+        options = self._verify_options_present(self.stealth_settings_features, "Stealth Mode Settings")
+        lock_sw = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_settings_lock_switch, "Lock Stealth Mode switch"
+        )
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_settings_change_pin_layout, "Set PIN option"
+        )
+        vibrate_sw = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_settings_vibrate_switch, "Vibrate on Stealth Mode switch"
+        )
+        self.screenshot("stealth_mode_settings_viewable")
+        return {
+            "options": options,
+            "lock_stealth_mode_checked": lock_sw.get_attribute("checked") == "true",
+            "vibrate_on_stealth_mode_checked": vibrate_sw.get_attribute("checked") == "true",
+        }
 
     ############ -- Device Settings methods -- #############
     def scout_utilities_devicesettings_option_available(self):
