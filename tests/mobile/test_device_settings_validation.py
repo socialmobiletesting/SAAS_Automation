@@ -1,15 +1,13 @@
 import time
-
 import allure
 import pytest
 
 from config import settings
-from flows.mobile_flows import enable_developer_options_via_build_number_taps
+from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled, enable_developer_options_via_build_number_taps, applications_listed_under_the_setup_tabs, applications_listed_under_the_utilities_tabs, applications_listed_under_the_support_tabs
+from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component, navigate_devices_dashboard_search_serial_number
 
 
-@allure.feature("Device Settings")
-@allure.story("Developer Options / USB Debugging state on-device")
-# @pytest.mark.mobile
+@pytest.mark.mobile
 def test_developer_options_enabled_on_device(settings_page):
     """Standalone mobile check: confirms Developer Options is enabled on a
     connected device, independent of any web push. Skips automatically
@@ -18,8 +16,7 @@ def test_developer_options_enabled_on_device(settings_page):
     assert settings_page.is_developer_options_enabled()
 
 
-
-# @pytest.mark.mobile
+@pytest.mark.mobile
 def test_scout_app_launches(scout_page):
     policy_name = settings.test_data.web_test_policy_name
 
@@ -28,7 +25,8 @@ def test_scout_app_launches(scout_page):
     scout_page.navigate_to_scout_menu("support")
     scout_page.policy_name_check(policy_name)
 
-# @pytest.mark.mobile
+
+@pytest.mark.mobile
 def test_ensure_user_should_able_to_access_sonim_scout_application_from_main_menu(scout_page):
     """
     Test Steps:
@@ -47,6 +45,7 @@ def test_ensure_user_should_able_to_access_sonim_scout_application_from_main_men
     scout_page.navigate_to_scout_menu("utilities")
     scout_page.navigate_to_scout_menu("support")
 
+
 @pytest.mark.mobile
 def test_verify_the_applications_listed_under_the_particulate_tabs(scout_page):
     
@@ -59,36 +58,12 @@ def test_verify_the_applications_listed_under_the_particulate_tabs(scout_page):
             Utilities- Contact Transfer, Sonim BLE Connect, Call Screening, Stealth mode, Device settings
             Support- Remote Support, Nexa Care, Warranty Registration, Device information, Scout Information, Support Contact
     """
+    applications_listed_under_the_setup_tabs()
+    applications_listed_under_the_utilities_tabs()
+    applications_listed_under_the_support_tabs()  
 
-    # with allure.step("verify_the_applications_listed_under_the_particulate_tabs"):
-    scout_page.open_scout()
-    scout_page.navigate_to_scout_menu("setup")
-    scout_page.scout_setup_safeguard_option_available()
-    scout_page.scout_setup_appupdater_option_available()
-    scout_page.scout_setup_kiosk_option_available()
-    scout_page.scout_setup_mdmhelper_option_available()
 
-    scout_page.navigate_to_scout_menu("utilities")
-    scout_page.scout_utilities_contacttransfer_option_available()
-    scout_page.scout_utilities_nexableconnect_option_available()
-    scout_page.scout_utilities_callscreening_option_available()
-    scout_page.scout_utilities_stealthmode_option_available()
-    scout_page.scout_utilities_devicesettings_option_available()
-    scout_page.scout_utilities_repeatnotifications_option_available()
-    scout_page.scout_utilities_usbcconnect_option_available()
-
-    scout_page.navigate_to_scout_menu("support")
-    scout_page.scout_support_remotesupport_option_available()
-    scout_page.scout_support_nexacare_option_available()
-    scout_page.scout_support_warranty_registration_option_available()
-    scout_page.scout_support_srlc_option_available()
-    scout_page.scout_support_deviceinformation_option_available()
-    scout_page.scout_support_scoutinformation_option_available()
-    scout_page.scout_support_supportcontact_option_available()
-
-@allure.feature("Policy sync with DUT")
-@allure.story("To verify the Silent upgrade field for App updates")
-@pytest.mark.e2e
+@pytest.mark.mobile
 def test_to_verify_the_silent_upgrade_field_for_app_updates(scout_page):
         """
         Test Steps:

@@ -49,7 +49,7 @@ def test_check_policy_version_matches(logged_in_page, scout_page):
                 scout_page.navigate_to_scout_menu("support")
                 scout_page.policy_name_check(policy_name)
 
-@allure.feature("Policy sync with DUT")
+@allure.feature("Scout app menu in DUT")
 @allure.story("Security Component — Developer Options enabled & verify in DUT")
 @pytest.mark.e2e
 def test_ensure_user_should_able_to_access_sonim_scout_application_from_main_menu(scout_page):
@@ -70,7 +70,7 @@ def test_ensure_user_should_able_to_access_sonim_scout_application_from_main_men
                 scout_page.navigate_to_scout_menu("utilities")
                 scout_page.navigate_to_scout_menu("support")
 
-@allure.feature("Policy sync with DUT")
+@allure.feature("Apps under scout menu in DUT")
 @allure.story("Security Component — Developer Options enabled & verify in DUT")
 @pytest.mark.e2e
 def test_verify_the_applications_listed_under_the_particulate_tabs(scout_page):
