@@ -6,12 +6,15 @@ are placeholders — capture the real ones with Appium Inspector once Scout
 is running on-device and its actual screen hierarchy is known.
 """
 
+import random
 import re
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
 from appium.webdriver.common.appiumby import AppiumBy
 from selenium.common.exceptions import TimeoutException
+from config import settings
 from mobile.pages.mobile_base_page import MobileBasePage
 from utils.logger import get_logger
 
@@ -155,6 +158,75 @@ class ScoutPage(MobileBasePage):
         self.scout_utilities_nexableconnect_option = 'new UiSelector().text("NEXA BLE Connect")'
         self.scout_utilities_callscreening_option = 'new UiSelector().text("Call Screening")'
         self.scout_utilities_stealthmode_option = 'new UiSelector().text("Stealth Mode")'
+        self.stealth_mode_package = 'new UiSelector().packageName("com.sonim.scout.stealthmode")'
+        self.stealth_mode_switch_layout = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/stealth_mode_switch_layout")'
+        )
+        self.stealth_mode_switch_title = 'new UiSelector().text("Stealth Mode").instance(0)'
+        self.stealth_mode_switch_xpath = (
+            '//android.widget.LinearLayout[@resource-id="com.sonim.scout.stealthmode:id/stealth_mode_switch_layout"]'
+            '/android.widget.TextView[@text="Stealth Mode"]'
+        )
+        self.stealth_mode_switch = 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/stealth_mode_switch")'
+        self.stealth_mode_profile_layout = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/activity_main_profile_layout")'
+        )
+        self.stealth_mode_settings_layout = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/activity_main_settings_layout")'
+        )
+        self.stealth_mode_about_layout = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/activity_main_about_layout")'
+        )
+        self.stealth_profile_display_switch = 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/display_switch")'
+        self.stealth_profile_vibrate_switch = 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/vibrate_switch")'
+        self.stealth_profile_led_switch = 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/led_switch")'
+        self.stealth_profile_keypad_switch = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/keypad_sounds_switch")'
+        )
+        self.stealth_profile_screen_lock_switch = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/screen_lock_sounds_switch")'
+        )
+        self.stealth_profile_vibrate_on_tap_switch = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/vibrate_on_tap_switch")'
+        )
+        self.stealth_profile_media_seekbar = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/media_volume_seek_bar")'
+        )
+        self.stealth_profile_alarm_seekbar = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/alarm_volume_seek_bar")'
+        )
+        self.stealth_profile_ring_seekbar = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/ring_volume_seek_bar")'
+        )
+        self.stealth_profile_notification_seekbar = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/notification_volume_seek_bar")'
+        )
+        self.stealth_pin_input = 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/user_pin")'
+        self.stealth_settings_lock_switch = (
+            'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/lock_stealth_mode_switch")'
+        )
+        self.stealth_profile_features = {
+            "Display": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/display_text")',
+            "Display Brightness": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/display_brightness_text")',
+            "Media Volume": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/media_volume_text")',
+            "Alarm Volume": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/alarm_volume_text")',
+            "Ring Volume": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/ring_volume_text")',
+            "Notification volume": (
+                'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/notification_volume_text")'
+            ),
+            "Also vibrate for calls": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/vibrate_text")',
+            "LED": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/led_text")',
+            "Key press Sounds": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/keypad_sounds_text")',
+            "Screen locking sounds": (
+                'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/screen_lock_sounds_text")'
+            ),
+            "Vibrate on Press": 'new UiSelector().resourceId("com.sonim.scout.stealthmode:id/vibrate_on_tap_text")',
+        }
+        self.stealth_settings_features = {
+            "Lock Stealth Mode": 'new UiSelector().text("Lock Stealth Mode")',
+            "Set PIN": 'new UiSelector().text("Set PIN")',
+            "Vibrate on Stealth Mode": 'new UiSelector().text("Vibrate on Stealth Mode")',
+        }
         self.scout_utilities_devicesettings_option = 'new UiSelector().text("Device Settings")'
         self.scout_utilities_repeatnotifications_option = 'new UiSelector().text("Repeat Notifications")'
         self.scout_utilities_usbcconnect_option = 'new UiSelector().text("USB-C Connect")'
@@ -759,41 +831,67 @@ class ScoutPage(MobileBasePage):
         log.info(f"Device Kiosk mode applied: {in_kiosk}")
         return in_kiosk
 
-    def is_kiosk_app_displayed(self, app_name: str) -> bool:
-        """Return True if `app_name` (or its ellipsized/variant label) is displayed on the Kiosk homescreen."""
-        words = [re.escape(word).replace("\\", "\\\\") for word in app_name.split()]
-        exact_pattern = "\\\\s+".join(words)
-        if len(words) > 1:
-            pattern = f"({exact_pattern}|{words[0]}.*)"
-        else:
-            pattern = f"{exact_pattern}(\\\\s*(\\\\.\\\\.\\\\.|…))?"
-        selector = f'new UiSelector().textMatches("(?is){pattern}")'
-        if self.is_element_present(selector):
-            return True
-        try:
-            return self.find_with_scroll(selector).is_displayed()
-        except Exception:
-            return False
+    _KIOSK_APP_ALIASES = {
+        "com.sonim.scout": ("NEXA Scout", "NEXA SCOUT", "com.sonim.scout"),
+        "nexa scout": ("NEXA Scout", "NEXA SCOUT", "com.sonim.scout"),
+        "com.android.settings": ("Settings", "com.android.settings"),
+        "settings": ("Settings", "com.android.settings"),
+    }
 
-    def verify_kiosk_whitelisted_apps(self, expected_apps: list[str]) -> None:
+    def is_kiosk_app_displayed(self, app_name: str) -> bool:
+        """Return True if `app_name` (or its ellipsized/variant/package alias) is displayed on the Kiosk homescreen."""
+        candidates = self._KIOSK_APP_ALIASES.get(app_name.strip().lower(), (app_name,))
+        selectors = []
+        for candidate in candidates:
+            words = [re.escape(word).replace("\\", "\\\\") for word in candidate.split()]
+            exact_pattern = "\\\\s+".join(words)
+            if len(words) > 1:
+                pattern = f"({exact_pattern}|{words[0]}.*)"
+            else:
+                pattern = f"{exact_pattern}(\\\\s*(\\\\.\\\\.\\\\.|…))?"
+            selectors.append(f'new UiSelector().textMatches("(?is){pattern}")')
+
+        if any(self.is_element_present(selector) for selector in selectors):
+            return True
+        for selector in selectors:
+            try:
+                if self.find_with_scroll(selector).is_displayed():
+                    return True
+            except Exception:
+                continue
+        return False
+
+    def verify_kiosk_whitelisted_apps(self, expected_apps: list[str], wait_timeout_s: int = 20) -> None:
         """Verify Kiosk mode is active and all `expected_apps` appear on the homescreen."""
         assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
-        missing_apps = [app for app in expected_apps if not self.is_kiosk_app_displayed(app)]
-        assert not missing_apps, (
-            f"Whitelisted apps not displayed on Kiosk homescreen: {missing_apps}"
-        ) 
-        log.info(f"All whitelisted apps displayed on Kiosk homescreen: {expected_apps}")
+        deadline = time.monotonic() + wait_timeout_s
+        while True:
+            missing_apps = [app for app in expected_apps if not self.is_kiosk_app_displayed(app)]
+            if not missing_apps:
+                log.info(f"All whitelisted apps displayed on Kiosk homescreen: {expected_apps}")
+                return
+            if time.monotonic() >= deadline:
+                raise AssertionError(
+                    f"Whitelisted apps not displayed on Kiosk homescreen: {missing_apps}"
+                )
+            time.sleep(2)
+            self.adb.press_key("home")
 
     def is_kiosk_notification_icon_present(self) -> bool:
         """Return True if the Kiosk notification icon is visible on the Kiosk homescreen."""
         return self.is_element_present(self.kiosk_notification_icon)
 
-    def open_and_verify_kiosk_notifications(self) -> None:
-        """Verify Kiosk mode is active, tap the notification icon, and confirm notifications open."""
+    def open_and_verify_kiosk_notifications(self, wait_timeout_s: int = 25) -> None:
+        """Verify Kiosk mode is active, wait for notification icon, tap it, and confirm notifications open."""
         assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
-        assert self.is_kiosk_notification_icon_present(), (
-            "Kiosk notification icon (com.sonim.kiosk:id/notificationIV) is not visible"
-        )
+        deadline = time.monotonic() + wait_timeout_s
+        while not self.is_kiosk_notification_icon_present():
+            if time.monotonic() >= deadline:
+                raise AssertionError(
+                    "Kiosk notification icon (com.sonim.kiosk:id/notificationIV) is not visible"
+                )
+            time.sleep(2)
+            self.adb.press_key("home")
         self.tap_uiautomator(self.kiosk_notification_icon, "Kiosk Notification icon")
 
         opened = (
@@ -881,6 +979,8 @@ class ScoutPage(MobileBasePage):
 
     def exit_kiosk_mode(self, pin: str = "1234") -> None:
         """Tap the Kiosk exit icon, enter `pin`, submit, and verify Kiosk mode exits."""
+        if not self.is_kiosk_applied():
+            self.adb.press_key("home")
         assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
         assert self.is_element_present(self.kiosk_exit_icon), (
             "Kiosk exit icon (com.sonim.kiosk:id/exitKioskModeIV) is not visible"
@@ -902,6 +1002,7 @@ class ScoutPage(MobileBasePage):
         assert self._wait_for_kiosk_state(False, timeout_s=20), (
             "Device did not exit Kiosk mode after entering PIN"
         )
+        assert not self.is_kiosk_applied(), "Device is still in Kiosk mode after exit"
         log.info("Exited Kiosk mode successfully.")
 
     def verify_kiosk_localized_language(self, english_pin_hint: str = "Enter exit PIN") -> str:
@@ -1328,6 +1429,401 @@ class ScoutPage(MobileBasePage):
     def scout_utilities_stealthmode_option_available(self):
         assert self.find_with_scroll(self.scout_utilities_stealthmode_option, "Scout Stealth Mode option not visible")
         log.info(f"DEBUG stealthmode_information present immediately: {self.is_element_present(self.scout_utilities_stealthmode_option)}")
+
+    def open_stealth_mode(self) -> None:
+        """Open Stealth Mode fresh from Scout -> Utilities and wait for it to load."""
+        self.adb.force_stop("com.sonim.scout.stealthmode")
+        self.open_scout()
+        self.navigate_to_scout_menu("utilities")
+        self.scout_utilities_stealthmode_option_available()
+        self.tap_with_scroll(self.scout_utilities_stealthmode_option, "Stealth Mode")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_package, "Stealth Mode application")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_switch, "Stealth Mode switch")
+
+    def _submit_stealth_pin_if_prompted(self, pin: str = "1234") -> None:
+        """Enter `pin` and confirm via Right Soft Key (362) or bottom-right softkey tap if prompted."""
+        self.driver.implicitly_wait(0.5)
+        try:
+            if not self.is_element_present(self.stealth_pin_input):
+                return
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+        pin_field = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.stealth_pin_input,
+            "Stealth Mode PIN input",
+        )
+        pin_field.click()
+        pin_field.send_keys(pin)
+        self.adb.press_key("soft_right")
+        time.sleep(1.0)
+
+        self.driver.implicitly_wait(0.5)
+        try:
+            still_open = self.is_element_present(self.stealth_pin_input)
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+        if still_open:
+            size = self.driver.get_window_size()
+            self.driver.execute_script(
+                "mobile: clickGesture",
+                {"x": int(size["width"] * 0.83), "y": int(size["height"] * 0.95)},
+            )
+            time.sleep(1.2)
+
+    def _find_stealth_control(
+        self,
+        by: str,
+        selector: str,
+        label: str,
+        directions: tuple[str, ...] = ("up", "down"),
+    ):
+        """Return visible element `selector` well inside the viewport, scrolling if clipped or off-screen."""
+        if by != AppiumBy.ANDROID_UIAUTOMATOR:
+            return self.wait_visible(by, selector, label)
+        self.driver.implicitly_wait(0.3)
+        try:
+            if not self.is_element_present(selector):
+                for direction in directions:
+                    prev_source = ""
+                    for _ in range(8):
+                        source = self.driver.page_source
+                        if source == prev_source:
+                            break
+                        prev_source = source
+                        self.driver.execute_script(
+                            "mobile: scrollGesture",
+                            {
+                                "left": 0,
+                                "top": 150,
+                                "width": 480,
+                                "height": 420,
+                                "direction": direction,
+                                "percent": 0.35,
+                                "speed": 600,
+                            },
+                        )
+                        time.sleep(0.2)
+                        if self.is_element_present(selector):
+                            break
+                    if self.is_element_present(selector):
+                        break
+            el = (
+                self.find(AppiumBy.ANDROID_UIAUTOMATOR, selector)
+                if self.is_element_present(selector)
+                else self.find_with_scroll(selector, label)
+            )
+            # Nudge into the safe center if the control is partially clipped near the top or bottom edge.
+            for _ in range(2):
+                rect = el.rect
+                if rect["y"] < 140:
+                    self.driver.execute_script(
+                        "mobile: scrollGesture",
+                        {"left": 0, "top": 150, "width": 480, "height": 420, "direction": "up", "percent": 0.25, "speed": 500},
+                    )
+                elif rect["y"] + rect["height"] > 590:
+                    self.driver.execute_script(
+                        "mobile: scrollGesture",
+                        {"left": 0, "top": 150, "width": 480, "height": 420, "direction": "down", "percent": 0.25, "speed": 500},
+                    )
+                else:
+                    break
+                time.sleep(0.2)
+                el = self.find(AppiumBy.ANDROID_UIAUTOMATOR, selector)
+            return el
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+    def _toggle_stealth_switch_and_verify(
+        self,
+        selector: str,
+        label: str,
+        by: str = AppiumBy.ANDROID_UIAUTOMATOR,
+        target_state: bool | None = None,
+        pin: str = "1234",
+    ) -> tuple[bool, bool]:
+        """Verify `selector` is enabled, toggle to `target_state` (or flip), and assert `checked` changed."""
+        element = self._find_stealth_control(by, selector, label)
+        if element.get_attribute("enabled") != "true":
+            raise AssertionError(
+                f"Stealth Mode control '{label}' ({selector}) is disabled (enabled=false) and cannot be changed."
+            )
+        before = element.get_attribute("checked") == "true"
+        desired = (not before) if target_state is None else target_state
+        after = before
+        for attempt in range(2):
+            if after == desired:
+                break
+            if attempt > 0:
+                element = self._find_stealth_control(by, selector, label)
+            element.click()
+            time.sleep(1.0)
+            self._submit_stealth_pin_if_prompted(pin)
+            refreshed = self.wait_visible(by, selector, label)
+            after = refreshed.get_attribute("checked") == "true"
+        assert after == desired, f"Expected '{label}' checked={desired}, got checked={after}."
+        log.info(f"Stealth Mode '{label}' checked: {before} -> {after}")
+        return before, after
+
+    def _verify_stealth_profile_features(self) -> list[str]:
+        """Sweep down the Stealth Mode Profile screen in small steps, verifying every expected control appears."""
+        seen: list[str] = []
+        prev_source = ""
+        for _ in range(16):
+            source = self.driver.page_source
+            for name, selector in self.stealth_profile_features.items():
+                if name in seen:
+                    continue
+                marker = selector.split('"')[1] if '"' in selector else name
+                if marker in source:
+                    seen.append(name)
+                    log.info(f"Verified Stealth Mode Profile displayed: {name}")
+            if len(seen) == len(self.stealth_profile_features) or source == prev_source:
+                break
+            prev_source = source
+            self.driver.execute_script(
+                "mobile: scrollGesture",
+                {
+                    "left": 0,
+                    "top": 150,
+                    "width": 480,
+                    "height": 420,
+                    "direction": "down",
+                    "percent": 0.2,
+                    "speed": 500,
+                },
+            )
+            time.sleep(0.3)
+        missing = [name for name in self.stealth_profile_features if name not in seen]
+        assert not missing, f"Stealth Mode Profile not displayed: {missing}"
+        return seen
+
+    def verify_stealth_mode_profile_and_enable_mode(self, pin: str = "1234") -> dict[str, object]:
+        """
+        1. Open Scout -> Utilities -> Stealth Mode and verify Home + Settings features.
+        2. If Stealth Mode is active or Lock Stealth Mode is ON, unlock with `pin` ('1234').
+        3. Open Profile (`activity_main_profile_layout`), verify all provisioned Profile settings
+           are visible, and verify Display & LED switches toggle cleanly.
+        4. Return to Stealth Mode Home, enable `stealth_mode_switch`, confirm Profile disables
+           while Stealth Mode is active, and restore Stealth Mode OFF (and lock if originally locked).
+        """
+        self.open_stealth_mode()
+
+        self.wait_visible(AppiumBy.XPATH, self.stealth_mode_switch_xpath, "Stealth Mode switch label")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_switch_title, "Stealth Mode title")
+        stealth_switch = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_switch, "Stealth Mode switch"
+        )
+        if stealth_switch.get_attribute("checked") == "true":
+            self._toggle_stealth_switch_and_verify(
+                self.stealth_mode_switch, "Stealth Mode switch", target_state=False, pin=pin
+            )
+
+        self.tap_uiautomator(self.stealth_mode_settings_layout, "Stealth Mode Settings option")
+        settings_checked = self._verify_options_present(self.stealth_settings_features, "Stealth Mode Settings")
+        lock_sw = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_settings_lock_switch, "Lock Stealth Mode switch"
+        )
+        was_locked = lock_sw.get_attribute("checked") == "true"
+        if was_locked:
+            self._toggle_stealth_switch_and_verify(
+                self.stealth_settings_lock_switch, "Lock Stealth Mode switch", target_state=False, pin=pin
+            )
+        self.driver.back()
+        self.wait_visible(AppiumBy.XPATH, self.stealth_mode_switch_xpath, "Stealth Mode switch label after Settings")
+
+        profile_row = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_profile_layout, "Stealth Mode Profile option"
+        )
+        if profile_row.get_attribute("enabled") != "true":
+            raise AssertionError("Stealth Mode Profile row is disabled while Stealth Mode switch is OFF.")
+        profile_row.click()
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_profile_display_switch, "Stealth Mode Profile Display switch"
+        )
+
+        profile_features = self._verify_stealth_profile_features()
+        _, vibrate_after = self._toggle_stealth_switch_and_verify(
+            self.stealth_profile_vibrate_switch, "Profile Vibrate for calls switch", pin=pin
+        )
+        _, led_after = self._toggle_stealth_switch_and_verify(
+            self.stealth_profile_led_switch, "Profile LED switch", pin=pin
+        )
+        self.screenshot("stealth_mode_profile_changed_on_device")
+
+        self.driver.back()
+        self.wait_visible(AppiumBy.XPATH, self.stealth_mode_switch_xpath, "Stealth Mode switch label after Profile")
+
+        _, enabled_state = self._toggle_stealth_switch_and_verify(
+            self.stealth_mode_switch, "Stealth Mode switch (enable)", target_state=True, pin=pin
+        )
+        profile_while_on = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_profile_layout, "Stealth Mode Profile while ON"
+        )
+        assert profile_while_on.get_attribute("enabled") == "false", (
+            "Expected Profile row to be disabled while Stealth Mode is active."
+        )
+        self.screenshot("stealth_mode_enabled_on_device")
+
+        self._toggle_stealth_switch_and_verify(
+            self.stealth_mode_switch, "Stealth Mode switch (restore OFF)", target_state=False, pin=pin
+        )
+        if was_locked:
+            self.tap_uiautomator(self.stealth_mode_settings_layout, "Stealth Mode Settings (restore lock)")
+            self._toggle_stealth_switch_and_verify(
+                self.stealth_settings_lock_switch, "Lock Stealth Mode switch (restore)", target_state=True, pin=pin
+            )
+            self.driver.back()
+
+        return {
+            "settings_features": settings_checked,
+            "profile_features": profile_features,
+            "profile_vibrate": "ON" if vibrate_after else "OFF",
+            "profile_led": "ON" if led_after else "OFF",
+            "stealth_mode_enabled_verified": str(enabled_state),
+        }
+
+    def _set_random_stealth_seekbar(self, selector: str, label: str) -> float:
+        """Tap a Stealth Mode Profile SeekBar at a random non-zero fraction so its value changes."""
+        el = self._find_stealth_control(AppiumBy.ANDROID_UIAUTOMATOR, selector, label, directions=("down", "up"))
+        if el.get_attribute("enabled") != "true":
+            raise AssertionError(f"Stealth Mode SeekBar '{label}' is disabled (enabled=false).")
+        before = float(el.get_attribute("text") or "0")
+        fractions = [0.2, 0.4, 0.6, 0.8]
+        random.shuffle(fractions)
+        after = before
+        for frac in fractions:
+            el = self._find_stealth_control(AppiumBy.ANDROID_UIAUTOMATOR, selector, label, directions=("down", "up"))
+            rect = el.rect
+            tx = int(rect["x"] + rect["width"] * frac)
+            ty = int(rect["y"] + rect["height"] / 2)
+            self.driver.execute_script("mobile: clickGesture", {"x": tx, "y": ty})
+            time.sleep(0.7)
+            after = float(self.find(AppiumBy.ANDROID_UIAUTOMATOR, selector).get_attribute("text") or "0")
+            if after != before:
+                break
+        assert after != before, f"Failed to change '{label}' SeekBar from {before}."
+        log.info(f"Stealth Mode Profile '{label}' SeekBar: {before} -> {after}")
+        return after
+
+    def _read_android_sound_settings_seekbars(self) -> dict[str, float]:
+        """Open Android Sound & vibration Settings cleanly from top and read all volume SeekBar values."""
+        self.adb.force_stop("com.android.settings")
+        self.adb.run("shell", "am", "start", "-a", "android.settings.SOUND_SETTINGS")
+        time.sleep(2.0)
+        values: dict[str, float] = {}
+        prev_source = ""
+        for _ in range(6):
+            source = self.driver.page_source
+            root = ET.fromstring(source)
+            for container in root.iter("android.widget.LinearLayout"):
+                titles = [
+                    n.attrib.get("text", "")
+                    for n in container.iter("android.widget.TextView")
+                    if n.attrib.get("resource-id") == "android:id/title"
+                ]
+                seekbars = [
+                    n.attrib.get("text", "")
+                    for n in container.iter("android.widget.SeekBar")
+                    if n.attrib.get("resource-id") == "android:id/seekbar"
+                ]
+                if len(titles) == 1 and len(seekbars) == 1 and titles[0] and seekbars[0]:
+                    try:
+                        values[titles[0]] = float(seekbars[0])
+                    except ValueError:
+                        pass
+            if source == prev_source:
+                break
+            prev_source = source
+            self.driver.execute_script(
+                "mobile: scrollGesture",
+                {"left": 0, "top": 150, "width": 480, "height": 420, "direction": "down", "percent": 0.4, "speed": 500},
+            )
+            time.sleep(0.5)
+        return values
+
+    def verify_stealth_mode_linked_with_settings(self, pin: str = "1234") -> dict[str, dict[str, float]]:
+        """
+        TC-64: Change random volume settings in Stealth Mode Profile, enable Stealth Mode,
+        open Android Settings -> Sound & vibration while Stealth Mode is ON, and assert every
+        changed Profile setting matches Android Settings. Restores Stealth Mode OFF afterward.
+        """
+        self.open_stealth_mode()
+        stealth_switch = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_switch, "Stealth Mode switch"
+        )
+        if stealth_switch.get_attribute("checked") == "true":
+            self._toggle_stealth_switch_and_verify(
+                self.stealth_mode_switch, "Stealth Mode switch", target_state=False, pin=pin
+            )
+
+        self.tap_uiautomator(self.stealth_mode_settings_layout, "Stealth Mode Settings option")
+        lock_sw = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_settings_lock_switch, "Lock Stealth Mode switch"
+        )
+        was_locked = lock_sw.get_attribute("checked") == "true"
+        if was_locked:
+            self._toggle_stealth_switch_and_verify(
+                self.stealth_settings_lock_switch, "Lock Stealth Mode switch", target_state=False, pin=pin
+            )
+        self.driver.back()
+        self.wait_visible(AppiumBy.XPATH, self.stealth_mode_switch_xpath, "Stealth Mode switch label after Settings")
+
+        profile_row = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_profile_layout, "Stealth Mode Profile option"
+        )
+        if profile_row.get_attribute("enabled") != "true":
+            raise AssertionError("Stealth Mode Profile row is disabled while Stealth Mode switch is OFF.")
+        profile_row.click()
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_profile_display_switch, "Stealth Mode Profile Display switch"
+        )
+
+        volume_mappings = (
+            ("Media Volume", self.stealth_profile_media_seekbar, "Media volume"),
+            ("Alarm Volume", self.stealth_profile_alarm_seekbar, "Alarm volume"),
+            ("Ring Volume", self.stealth_profile_ring_seekbar, "Ring volume"),
+            ("Notification volume", self.stealth_profile_notification_seekbar, "Notification volume"),
+        )
+        expected_settings: dict[str, float] = {}
+        for profile_label, selector, settings_label in volume_mappings:
+            expected_settings[settings_label] = self._set_random_stealth_seekbar(selector, profile_label)
+        self.screenshot("stealth_mode_tc64_profile_randomized")
+
+        self.driver.back()
+        self.wait_visible(AppiumBy.XPATH, self.stealth_mode_switch_xpath, "Stealth Mode switch label after Profile")
+        self._toggle_stealth_switch_and_verify(
+            self.stealth_mode_switch, "Stealth Mode switch (enable)", target_state=True, pin=pin
+        )
+        time.sleep(1.5)
+
+        actual_settings = self._read_android_sound_settings_seekbars()
+        self.screenshot("stealth_mode_tc64_android_settings")
+        mismatches = [
+            f"{label}: expected {expected_val}, got {actual_settings.get(label)!r}"
+            for label, expected_val in expected_settings.items()
+            if actual_settings.get(label) != expected_val
+        ]
+
+        # Restore Stealth Mode OFF (and Lock Stealth Mode if it was originally ON) before asserting.
+        self.open_stealth_mode()
+        self._toggle_stealth_switch_and_verify(
+            self.stealth_mode_switch, "Stealth Mode switch (restore OFF)", target_state=False, pin=pin
+        )
+        if was_locked:
+            self.tap_uiautomator(self.stealth_mode_settings_layout, "Stealth Mode Settings (restore lock)")
+            self._toggle_stealth_switch_and_verify(
+                self.stealth_settings_lock_switch, "Lock Stealth Mode switch (restore)", target_state=True, pin=pin
+            )
+            self.driver.back()
+
+        assert not mismatches, (
+            f"Stealth Mode Profile not reflected in Android Settings while Stealth Mode ON: {mismatches} "
+            f"(expected={expected_settings}, actual={actual_settings})"
+        )
+        return {"expected_profile": expected_settings, "actual_settings": actual_settings}
 
     ############ -- Device Settings methods -- #############
     def scout_utilities_devicesettings_option_available(self):

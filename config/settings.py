@@ -9,10 +9,17 @@ defaults below. Never hardcode secrets here — see `.env.example`.
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 load_dotenv()
+
+_ENV_FALLBACK_FILE = Path(__file__).resolve().parent.parent / "env"
+if not os.getenv("PORTAL_USERNAME") and _ENV_FALLBACK_FILE.is_file():
+    for _key, _val in dotenv_values(_ENV_FALLBACK_FILE).items():
+        if _val is not None and not _key.startswith("MOBILE_"):
+            os.environ.setdefault(_key, _val)
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -73,6 +80,20 @@ class TestDataSettings:
     )
     kiosk_start_time: str = field(default_factory=lambda: os.getenv("KIOSK_START_TIME", "").strip())
     kiosk_end_time: str = field(default_factory=lambda: os.getenv("KIOSK_END_TIME", "").strip())
+    kiosk_default_pin: str = field(default_factory=lambda: os.getenv("KIOSK_DEFAULT_PIN", "1234").strip())
+    kiosk_exit_pin: str = field(default_factory=lambda: os.getenv("KIOSK_EXIT_PIN", "1234").strip())
+    general_component_name: str = field(default_factory=lambda: os.getenv("GENERAL_COMPONENT_NAME", "").strip())
+    contact_transfer_file: str = field(default_factory=lambda: os.getenv("CONTACT_TRANSFER_FILE", "").strip())
+    contact_transfer_files: tuple[str, ...] = field(
+        default_factory=lambda: tuple(
+            item.strip()
+            for item in os.getenv("CONTACT_TRANSFER_FILES", "").replace(";", ",").split(",")
+            if item.strip()
+        )
+    )
+    security_component_name: str = field(default_factory=lambda: os.getenv("SECURITY_COMPONENT_NAME", "").strip())
+    safeguard_default_pin: str = field(default_factory=lambda: os.getenv("SAFEGUARD_DEFAULT_PIN", "1234").strip())
+    safeguard_pin: str = field(default_factory=lambda: os.getenv("SAFEGUARD_PIN", "1234").strip())
 
 
 @dataclass(frozen=True)

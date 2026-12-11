@@ -1,3 +1,6 @@
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import expect
+
 from pages.base_page import BasePage
 from pages.components.sidebar_menu import SidebarMenu
 
@@ -12,9 +15,20 @@ class PoliciesPage(BasePage):
         self.submit_button = page.get_by_test_id("add-undefined-undefined")
         self.menu = SidebarMenu(page)
         self.tabs_header_security = page.locator("//div[text()='Security']")
+        self.tabs_header_applications = page.locator("//div[normalize-space()='Applications']")
+        self.edit_component_link = page.get_by_text("Edit Component", exact=False).first
         self.dropdown_menu_security = page.locator("//span[text()='Select Security Component']")
+        self.security_component_dropdown = page.locator(
+            "//span[contains(text(),'Select Security Component')]/following-sibling::div[contains(@class,'dropdown')][1]"
+        )
+        self.tabs_header_kiosk = page.locator("//div[text()='Kiosk']")
+        self.dropdown_menu_kiosk = page.locator("//span[contains(text(),'Select Kiosk Component')]")
+        self.kiosk_component_dropdown = page.locator(
+            "//span[contains(text(),'Select Kiosk Component')]/following-sibling::div[contains(@class,'dropdown')][1]"
+        )
         self.pre_default_component = page.locator("//span[text()='Default']")
         self.update_button = page.get_by_role("button", name="Update")
+        self.confirm_dialog = page.locator("div[class*='_dialog_']")
         # self.dropdown_table_search = page.locator("//input[@placeholder='Search']") # Bug: Not working
 
 
@@ -55,3 +69,141 @@ class PoliciesPage(BasePage):
         self.click(component_option, f"'{component_name}' option")
         self.screenshot("policies")
         self.click(self.update_button, "Update button")
+
+    def attach_custom_kiosk_component(self, component_name: str) -> None:
+        """Select the Kiosk tab in Policy configuration, attach `component_name`, and save."""
+        try:
+            self.tabs_header_kiosk.wait_for(state="visible", timeout=5000)
+        except PlaywrightTimeoutError as exc:
+            raise AssertionError("Kiosk tab is not available on Policy configuration.") from exc
+        self.click(self.tabs_header_kiosk, "Kiosk tabs header")
+        self.expect_visible(self.dropdown_menu_kiosk, "Kiosk dropdown header")
+        self.click(self.kiosk_component_dropdown, "Select Kiosk Component dropdown")
+
+        component_option = self.page.locator(f"//span[normalize-space()='{component_name}']").last
+        try:
+            component_option.wait_for(state="visible", timeout=5000)
+        except PlaywrightTimeoutError as exc:
+            raise AssertionError(
+                f"Kiosk component '{component_name}' not found in Policy Kiosk dropdown."
+            ) from exc
+        self.click(component_option, f"'{component_name}' Kiosk option")
+        expect(self.kiosk_component_dropdown).to_contain_text(component_name, timeout=5000)
+        self.screenshot("policy_kiosk_attached")
+        self.click(self.update_button, "Update button")
+        self.expect_visible(self.heading, "Policies heading after Update")
+
+    def refresh_policy_version(self, policy_name: str, kiosk_component_name: str | None = None) -> None:
+        """Open `policy_name` in Policies, ensure `kiosk_component_name` (if given), and click Update to push new version."""
+        self.search_policy(policy_name)
+        self.open_policy_for_configuration(policy_name)
+        if kiosk_component_name:
+            self.attach_custom_kiosk_component(kiosk_component_name)
+            return
+        self.screenshot("policy_before_version_update")
+        self.click(self.update_button, "Update button")
+        self.expect_visible(self.heading, "Policies heading after Update")
+
+    def verify_kiosk_component_attached(self, policy_name: str, component_name: str) -> None:
+        """Re-open `policy_name`, open Kiosk tab, and assert `component_name` is attached."""
+        self.search_policy(policy_name)
+        self.open_policy_for_configuration(policy_name)
+        self.click(self.tabs_header_kiosk, "Kiosk tabs header")
+        self.expect_visible(self.dropdown_menu_kiosk, "Kiosk dropdown header")
+        try:
+            expect(self.kiosk_component_dropdown).to_contain_text(component_name, timeout=5000)
+        except AssertionError as exc:
+            selected = self.kiosk_component_dropdown.inner_text().strip()
+            raise AssertionError(
+                f"Expected Kiosk component '{component_name}' attached to policy '{policy_name}', got {selected!r}"
+            ) from exc
+
+    def delete_policy(self, name: str) -> None:
+        """Delete policy `name` via confirmation modal."""
+        self.search_policy(name)
+        row = self.page.locator(f"//tr[.//td[@title='{name}']]")
+        try:
+            row.first.wait_for(state="visible", timeout=5000)
+        except PlaywrightTimeoutError:
+            return
+        self.click(row.first.locator("button[title='Delete']"), f"Delete button for '{name}'")
+        expect(self.confirm_dialog).to_be_visible(timeout=self.timeout)
+        confirm_input = self.confirm_dialog.get_by_placeholder("Enter Confirmation Text")
+        if confirm_input.count() > 0:
+            confirm_input.fill(f"Delete {name}")
+        self.confirm_dialog.locator("button").last.click()
+        expect(self.confirm_dialog).to_be_hidden(timeout=self.timeout)
+
+    def open_policy_tab_edit_component(self, policy_name: str, tab_name: str) -> None:
+        """Open `policy_name` in Policies, switch to `tab_name`, and click `Edit Component`."""
+        self.search_policy(policy_name)
+        self.open_policy_for_configuration(policy_name)
+        tab = self.page.locator(f"//div[normalize-space()='{tab_name}']").first
+        self.expect_visible(tab, f"Policy '{tab_name}' tab")
+        self.click(tab, f"Policy '{tab_name}' tab")
+        self.expect_visible(self.edit_component_link, f"Edit Component link on '{tab_name}' tab")
+        self.click(self.edit_component_link, f"Edit Component link on '{tab_name}' tab")
+
+    def verify_policy_security_safeguard_applied(
+        self,
+        policy_name: str,
+        security_component_name: str | None = None,
+    ) -> None:
+        """Open `policy_name` -> Security tab, attach `security_component_name` if needed, Update if enabled, and verify Safe Guard preview."""
+        self.search_policy(policy_name)
+        self.open_policy_for_configuration(policy_name)
+        self.click(self.tabs_header_security, "Security tabs header")
+        self.expect_visible(self.dropdown_menu_security, "Security dropdown header")
+
+        if security_component_name:
+            selected = self.security_component_dropdown.inner_text().strip()
+            if security_component_name not in selected:
+                self.click(self.security_component_dropdown, "Select Security Component dropdown")
+                option = self.page.locator(f"//span[normalize-space()='{security_component_name}']").last
+                option.wait_for(state="visible", timeout=5000)
+                self.click(option, f"'{security_component_name}' Security option")
+                expect(self.security_component_dropdown).to_contain_text(security_component_name, timeout=5000)
+
+        self.expect_visible(self.page.get_by_text("Safe Guard Settings", exact=True), "Safe Guard Settings preview")
+        if self.update_button.is_enabled():
+            self.click(self.update_button, "Policy Update button")
+            self.expect_visible(self.heading, "Policies heading after Update")
+            self.search_policy(policy_name)
+            self.open_policy_for_configuration(policy_name)
+            self.click(self.tabs_header_security, "Security tabs header")
+            self.expect_visible(self.page.get_by_text("Safe Guard Settings", exact=True), "Safe Guard Settings preview")
+
+        self.screenshot("policy_security_safeguard_applied")
+
+    def verify_policy_locked_stealth_and_safeguard_viewable(
+        self,
+        policy_name: str,
+        security_component_name: str | None = None,
+    ) -> list[str]:
+        """Open `policy_name`, check all component tabs, and verify Safe Guard + Locked Stealth Mode settings are viewable."""
+        self.verify_policy_security_safeguard_applied(policy_name, security_component_name)
+
+        verified_tabs: list[str] = []
+        for tab_name in ("General", "Network", "Applications", "Security", "Kiosk", "Advanced"):
+            tab = self.page.locator(f"//div[normalize-space()='{tab_name}']").first
+            self.expect_visible(tab, f"Policy '{tab_name}' tab")
+            self.click(tab, f"Policy '{tab_name}' tab")
+            verified_tabs.append(tab_name)
+
+        self.click(self.tabs_header_security, "Security tabs header")
+        self.expect_visible(self.page.get_by_text("Safe Guard Settings", exact=True), "Safe Guard Settings preview")
+        self.expect_visible(self.page.get_by_text("Stealth Mode", exact=True), "Stealth Mode preview")
+        expect(self.page.get_by_role("switch", name="Enable Safe Guard by Default")).to_have_attribute(
+            "aria-checked", "true", timeout=5000
+        )
+        expect(self.page.get_by_role("switch", name="Enable Stealth Mode by Default")).to_have_attribute(
+            "aria-checked", "true", timeout=5000
+        )
+        expect(self.page.get_by_role("switch", name="Lock Stealth Mode")).to_have_attribute(
+            "aria-checked", "true", timeout=5000
+        )
+        for label in ("Media Volume:", "Alarm Volume:", "Ring Volume:", "Notification Volume:", "Brightness Level:"):
+            self.expect_visible(self.page.get_by_text(label, exact=False).first, f"Stealth Mode preview '{label}'")
+
+        self.screenshot("policy_locked_stealth_and_safeguard_viewable")
+        return verified_tabs

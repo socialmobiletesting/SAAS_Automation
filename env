@@ -38,8 +38,17 @@ LOG_DIR=reports/logs
 # --- Test data (policy/component names used by the web & e2e tests) ---
 WEB_TEST_POLICY_NAME=Automation-Policy-19
 WEB_TEST_COMPONENT_NAME=Automation-Policy-Comp-19
+KIOSK_WHITELISTED_APPS=com.sonim.scout,Settings
 E2E_TEST_POLICY_NAME=Automation-E2E-Sync-5
 E2E_TEST_COMPONENT_NAME=Automation-E2E-Sync-5
+KIOSK_DEFAULT_PIN=1234
+KIOSK_EXIT_PIN=1234
+GENERAL_COMPONENT_NAME=Auto-test1
+CONTACT_TRANSFER_FILE=D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv
+CONTACT_TRANSFER_FILES=D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf
+SECURITY_COMPONENT_NAME=kp-sec
+SAFEGUARD_DEFAULT_PIN=1234
+SAFEGUARD_PIN=1234
 
 # --- Test data (kiosk label names used by the web & e2e tests) ---
 CUSTOM=""

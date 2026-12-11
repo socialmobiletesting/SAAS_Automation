@@ -1,9 +1,21 @@
-import allure
-import pytest
+import os
 import time
 
+import allure
+import pytest
+
 from config import settings
-from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component, navigate_devices_dashboard_search_serial_number
+from flows.web_flows import (
+    create_and_open_kiosk_component,
+    create_and_open_security_component,
+    create_policy_and_assign_kiosk_component,
+    create_policy_and_assign_security_component,
+    navigate_devices_dashboard_search_serial_number,
+    navigate_to_feature_phone_devices,
+)
+from pages.components.sidebar_menu import SidebarMenu
+from pages.policies_page import PoliciesPage
+from pages.policy_components_page import PolicyComponentsPage
 
 
 
@@ -25,4 +37,797 @@ def test_check_policy_version_matches(logged_in_page):
                 create_policy_and_assign_security_component(logged_in_page, policy_name, component_name)
                 time.sleep(5)
                 navigate_devices_dashboard_search_serial_number(logged_in_page, device_serial_number, policy_name)
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("Enterprise Admin can create and enable Kiosk Mode via web portal")
+@pytest.mark.web
+def test_enable_kiosk_mode_via_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Go to Management > Feature Phone > Policy Components.
+            3. Create a Kiosk component, enable Kiosk Mode, configure PIN + app list, and Update.
+            4. Verify Kiosk Mode remains enabled on the saved component.
+            5. Create a Policy, attach the Kiosk component under Kiosk tab, Update, and verify.
+
+        Expected Results:
+            Portal allows creating, enabling, saving, and attaching Kiosk Mode to a policy;
+            fails immediately if Kiosk option is unavailable or fails to save.
+        """
+        suffix = int(time.time())
+        kiosk_component_name = f"Automation-Kiosk-Comp-{suffix}"
+        kiosk_policy_name = f"Automation-Kiosk-Policy-{suffix}"
+        whitelisted_apps = settings.test_data.kiosk_whitelisted_apps
+
+        with allure.step("Navigate to Feature Phone and create/enable Kiosk Policy Component"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                components_page = create_and_open_kiosk_component(logged_in_page, kiosk_component_name)
+                components_page.enable_kiosk_mode(whitelisted_apps=whitelisted_apps, pin="1234")
+                components_page.verify_kiosk_enabled(kiosk_component_name, expected_apps=whitelisted_apps)
+
+        with allure.step("Create Policy, attach Kiosk component, and verify persistence"):
+                policies_page = create_policy_and_assign_kiosk_component(
+                        logged_in_page, kiosk_policy_name, kiosk_component_name
+                )
+                policies_page.verify_kiosk_component_attached(kiosk_policy_name, kiosk_component_name)
+                print(
+                        f"Kiosk Mode enabled cleanly in component {kiosk_component_name!r} "
+                        f"and attached to policy {kiosk_policy_name!r}."
+                )
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("Show Notifications checkbox is ticked under Kiosk View Design")
+@pytest.mark.web
+def test_kiosk_show_notifications_enabled(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME` env var, or newest Kiosk row).
+            4. Check whether Enable Kiosk and 'Show Notifications' are ticked (`_checked_`).
+
+        Expected Results:
+            Passes if 'Show Notifications' is ticked/ON; fails immediately if OFF/unticked.
+        """
+        target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+
+        with allure.step("Open Kiosk component and verify 'Show Notifications' is checked"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name = components_page.verify_kiosk_show_notifications_enabled(target_component)
+                print(f"'Show Notifications' is ON/checked in Kiosk component {checked_name!r}.")
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("Configured whitelisted apps are listed under Kiosk App Icon Order")
+@pytest.mark.web
+def test_kiosk_whitelisted_apps_listed(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME` env var, or newest Kiosk row).
+            4. Verify Enable Kiosk is ON, expand App Icon Order, and assert all `KIOSK_WHITELISTED_APPS` are listed.
+
+        Expected Results:
+            Passes if every app in `KIOSK_WHITELISTED_APPS` is listed; fails immediately otherwise.
+        """
+        target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        expected_apps = settings.test_data.kiosk_whitelisted_apps
+
+        with allure.step("Open Kiosk component and verify whitelisted apps are listed"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name = components_page.verify_kiosk_enabled(target_component, expected_apps=expected_apps)
+                print(f"Whitelisted apps {list(expected_apps)} are listed in Kiosk component {checked_name!r}.")
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("Enable Kiosk Schedule is ON and Start/End times can be configured and saved")
+@pytest.mark.web
+def test_kiosk_schedule_set_time(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME`, or newest Kiosk row).
+            4. Check 'Enable Kiosk Schedule' (fail immediately if OFF).
+            5. Set `KIOSK_START_TIME` and `KIOSK_END_TIME`, click Update, and verify persistence.
+
+        Expected Results:
+            Fails immediately if Enable Kiosk Schedule is OFF; otherwise sets Start/End times,
+            saves, and passes after confirming both persisted.
+        """
+        target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        start_time = settings.test_data.kiosk_start_time
+        end_time = settings.test_data.kiosk_end_time
+        assert start_time and end_time, (
+                "Set KIOSK_START_TIME and KIOSK_END_TIME (24-hour 'HH:MM', e.g. '09:30' and '18:30')."
+        )
+
+        with allure.step("Verify Enable Kiosk Schedule is ON and configure Start/End times"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name = components_page.set_kiosk_schedule_times(
+                        start_time=start_time,
+                        end_time=end_time,
+                        name=target_component,
+                )
+                print(
+                        f"Kiosk Schedule set cleanly on {checked_name!r}: "
+                        f"Start={start_time}, End={end_time}."
+                )
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("Enable Kiosk is ON and Kiosk Mode Exit PIN can be updated and saved")
+@pytest.mark.web
+def test_kiosk_set_exit_pin(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME`, or newest Kiosk row).
+            4. Verify 'Enable Kiosk' is ON (fail immediately if OFF).
+            5. Set `Kiosk Mode Exit PIN*` to `KIOSK_EXIT_PIN`, click Update, and verify persistence.
+
+        Expected Results:
+            Fails immediately if Enable Kiosk is OFF; otherwise updates the Exit PIN,
+            saves, and passes after confirming the new PIN persisted.
+        """
+        target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        exit_pin = os.getenv("KIOSK_EXIT_PIN", settings.test_data.kiosk_exit_pin).strip()
+        assert exit_pin, "Set KIOSK_EXIT_PIN (4-8 digits, e.g. '1234')."
+
+        with allure.step("Verify Enable Kiosk is ON and update Kiosk Mode Exit PIN"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name = components_page.set_kiosk_exit_pin(
+                        pin=exit_pin,
+                        name=target_component,
+                )
+                print(
+                        f"Kiosk Mode Exit PIN updated to {exit_pin!r} on component {checked_name!r}."
+                )
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("Kiosk mode default PIN is set to KIOSK_DEFAULT_PIN (1234) and verified on web")
+@pytest.mark.web
+def test_kiosk_default_pin(logged_in_page):
+        """
+        Test Steps (TC 59):
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME`, or newest Kiosk row).
+            4. Verify 'Enable Kiosk' is ON (fail immediately if OFF).
+            5. Set `Kiosk Mode Exit PIN*` to `KIOSK_DEFAULT_PIN` (default '1234' from env),
+               click Update, and verify the default PIN is shown after reopening.
+
+        Expected Results:
+            Fails immediately if Enable Kiosk is OFF; otherwise saves `KIOSK_DEFAULT_PIN`
+            and passes after confirming it is displayed on the component.
+        """
+        target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        default_pin = os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+        assert default_pin, "Set KIOSK_DEFAULT_PIN (e.g. '1234') in env."
+
+        with allure.step("Verify Enable Kiosk is ON and set/verify Kiosk default PIN"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name = components_page.set_kiosk_exit_pin(
+                        pin=default_pin,
+                        name=target_component,
+                )
+                print(
+                        f"Kiosk default PIN {default_pin!r} is set and verified on component {checked_name!r}."
+                )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("All options accessible in Contact Transfer section and file can be uploaded/selected and saved")
+@pytest.mark.web
+def test_contact_transfer_upload_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open the target General component (`GENERAL_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest General row).
+            4. Verify Contact Transfer options are accessible (`Download sample template`,
+               `Upload Contact Transfer File` select box, `File Manager` search input, upload dropzone,
+               file list, Cancel/Select buttons).
+            5. Upload `CONTACT_TRANSFER_FILE` (if local path) or select a file from File Manager,
+               click Update, and verify persistence on reopen.
+        """
+        target_component = (
+                os.getenv("GENERAL_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.general_component_name
+                or None
+        )
+        contact_file = (
+                os.getenv("CONTACT_TRANSFER_FILE", "").strip()
+                or settings.test_data.contact_transfer_file
+                or None
+        )
+
+        with allure.step("Verify Contact Transfer options accessible and upload/select file on General component"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, selected_file = components_page.verify_and_upload_contact_transfer_file(
+                        name=target_component,
+                        file_or_path=contact_file,
+                )
+                print(
+                        f"Contact Transfer file {selected_file!r} verified, selected/uploaded, and persisted "
+                        f"on General component {comp_name!r}."
+                )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Upload Contact Transfer .csv and .vcf files sequentially with Update on General component")
+@pytest.mark.web
+def test_contact_transfer_reupload_and_update_web(logged_in_page):
+        """
+        Test Steps:
+            1. Open the target General component (`GENERAL_COMPONENT_NAME` / `COMPONENT_NAME`).
+            2. Upload the first file from `CONTACT_TRANSFER_FILES` (e.g. `.csv`), click Select,
+               click Update, and verify persistence.
+            3. Re-enter Upload Contact Transfer File on the same component, upload the next file
+               (e.g. `.vcf`), click Select, click Update, and verify persistence.
+        """
+        target_component = (
+                os.getenv("GENERAL_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.general_component_name
+                or None
+        )
+        raw_files = os.getenv("CONTACT_TRANSFER_FILES", "").strip()
+        if raw_files:
+                file_paths = [p.strip().strip('"') for p in raw_files.replace(";", ",").split(",") if p.strip()]
+        else:
+                file_paths = list(settings.test_data.contact_transfer_files)
+        assert file_paths, "Set CONTACT_TRANSFER_FILES (semicolon/comma separated .csv/.vcf paths) in env."
+
+        with allure.step("Upload each Contact Transfer file, click Update, and verify persistence"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, uploaded = components_page.upload_contact_transfer_files_and_update(
+                        file_paths=file_paths,
+                        name=target_component,
+                )
+                print(
+                        f"Component {comp_name!r}: uploaded, updated, and verified persisted sequentially: {uploaded}."
+                )
+
+
+@allure.feature("Safe Guard")
+@allure.story("Create Security component and verify all Safe Guard options are accessible")
+@pytest.mark.web
+def test_safeguard_all_options_accessible_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Create a new Security policy component (`Automation-SafeGuard-Comp-<timestamp>`)
+               and open it for configuration.
+            4. Enable Safe Guard by Default and verify every Safe Guard setting (`PIN*`,
+               `Application PIN Timeout`, `Allow User to Change ...`, and all 8 `Profile`
+               restriction checkboxes) is visible and accessible.
+            5. Click Update, reopen the Security component, and verify persistence.
+            6. Delete the temporary test Security component.
+        """
+        suffix = int(time.time())
+        security_component_name = f"Automation-SafeGuard-Comp-{suffix}"
+        safeguard_pin = os.getenv("SAFEGUARD_PIN", settings.test_data.kiosk_default_pin).strip() or "1234"
+
+        with allure.step("Create Security component and verify all Safe Guard options are accessible"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                components_page = create_and_open_security_component(logged_in_page, security_component_name)
+                try:
+                        verified_options = components_page.verify_safeguard_options_accessible(
+                                name=security_component_name,
+                                pin=safeguard_pin,
+                        )
+                finally:
+                        SidebarMenu(logged_in_page).open_policy_components()
+                        PolicyComponentsPage(logged_in_page).verify_loaded().delete_component(security_component_name)
+                print(
+                        f"Security component {security_component_name!r} verified "
+                        f"{len(verified_options)} Safe Guard options accessible and deleted cleanly: {verified_options}."
+                )
+
+
+@allure.feature("Safe Guard")
+@allure.story("Update existing Security component Safe Guard features and push fresh change for manual device check")
+@pytest.mark.web
+def test_safeguard_update_existing_component_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open the target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it).
+            4. Keep all Safe Guard features enabled (`Enable Safe Guard by Default`, `PIN*`,
+               and all 8 `Profile` restriction options) and rotate `Application PIN Timeout`
+               (10s <-> 20s) so a fresh change is committed on every run.
+            5. Click Update and verify persistence (so it can be checked manually on the device).
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        safeguard_pin = os.getenv("SAFEGUARD_PIN", settings.test_data.safeguard_pin).strip() or "1234"
+
+        with allure.step("Enable Safe Guard features, apply a fresh change, and Update existing Security component"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, verified_options, new_timeout = components_page.update_existing_safeguard_component(
+                        name=target_component,
+                        pin=safeguard_pin,
+                )
+                print(
+                        f"Security component {comp_name!r} updated with Safe Guard ON "
+                        f"({len(verified_options)} options verified, PIN={safeguard_pin!r}, Timeout={new_timeout}s)."
+                )
+
+
+@allure.feature("Safe Guard")
+@allure.story("TC 32: Ensure Safe Guard ON, set default PIN (1234), apply random change each run, and Update")
+@pytest.mark.web
+def test_safeguard_default_pin_tc32_web(logged_in_page):
+        """
+        Test Steps (TC 32 Web prep):
+            1. Open the target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it).
+            2. If 'Enable Safe Guard by Default' is OFF, turn it ON.
+            3. Set `PIN*` to `SAFEGUARD_DEFAULT_PIN` ('1234' from env) and enable Safe Guard controls
+               including 'Allow User to Change Default State'.
+            4. Apply a random different 'Application PIN Timeout' value every run so clicking Update
+               pushes a fresh change to the server for manual verification on the device.
+            5. Click Update, reopen the component, and verify persistence.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        default_pin = (
+                os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+                or "1234"
+        )
+
+        with allure.step("Enable Safe Guard, set default PIN, apply random timeout change, and save"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, verified_options, new_timeout = components_page.update_existing_safeguard_component(
+                        name=target_component,
+                        pin=default_pin,
+                )
+                print(
+                        f"TC 32 Web updated {comp_name!r}: Safe Guard ON, default PIN={default_pin!r}, "
+                        f"random Timeout={new_timeout}s ({len(verified_options)} options verified)."
+                )
+
+
+def _run_safeguard_profile_option_web(logged_in_page, option_label: str) -> str:
+        """Open target Security component, enable Safe Guard + `option_label` with default PIN, Update, and verify."""
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        default_pin = (
+                os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+                or "1234"
+        )
+        with allure.step(f"Enable Safe Guard {option_label!r} on Security component and save"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name = components_page.enable_safeguard_profile_option(
+                        option_label=option_label,
+                        name=target_component,
+                        pin=default_pin,
+                )
+                print(
+                        f"Safe Guard enabled {option_label!r} on {comp_name!r} "
+                        f"(Safe Guard ON, PIN={default_pin!r})."
+                )
+                return comp_name
+
+
+@allure.feature("Safe Guard")
+@allure.story("TC 33: Enable Wi-Fi Restriction in Safe Guard component, save, and verify")
+@pytest.mark.web
+def test_safeguard_wifi_restriction_tc33_web(logged_in_page):
+        """Enable 'Enable Wi-Fi Restriction' under Safe Guard Profile, Update, and verify persistence."""
+        _run_safeguard_profile_option_web(logged_in_page, "Enable Wi-Fi Restriction")
+
+
+@allure.feature("Safe Guard")
+@allure.story("Enable Bluetooth Restriction in Safe Guard component, save, and verify")
+@pytest.mark.web
+def test_safeguard_bluetooth_restriction_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it).
+            4. Ensure 'Enable Safe Guard by Default' is ON, PIN is `SAFEGUARD_DEFAULT_PIN` ('1234'),
+               and 'Enable Bluetooth Restriction' is checked ON.
+            5. Click Update, reopen the component, and verify persistence for manual device testing.
+        """
+        _run_safeguard_profile_option_web(logged_in_page, "Enable Bluetooth Restriction")
+
+
+@allure.feature("Safe Guard")
+@allure.story("Enable Factory Reset and PIN protection in Security component, save, and verify")
+@pytest.mark.web
+def test_factory_reset_pin_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it).
+            4. Enable 'Factory Reset Settings -> Enable Factory Reset', enable
+               'Enable PIN protection for factory reset', and set `PIN*` to
+               `FACTORY_RESET_PIN` / `SAFEGUARD_DEFAULT_PIN` ('1234').
+            5. Click Update, reopen the component, and verify persistence for manual device testing.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        pin = (
+                os.getenv("FACTORY_RESET_PIN", "").strip()
+                or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+                or "1234"
+        )
+
+        with allure.step("Enable Factory Reset and PIN protection on Security component and save"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name = components_page.enable_factory_reset_with_pin(
+                        name=target_component,
+                        pin=pin,
+                )
+                print(
+                        f"Factory Reset enabled with PIN protection (PIN={pin!r}) on component {comp_name!r}."
+                )
+
+
+@allure.feature("Safe Guard")
+@allure.story("Enable USB Restriction in Safe Guard component, save, and verify")
+@pytest.mark.web
+def test_safeguard_usb_restriction_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it).
+            4. Ensure 'Enable Safe Guard by Default' is ON, PIN is `SAFEGUARD_DEFAULT_PIN` ('1234'),
+               and 'Enable USB Restriction' is checked ON.
+            5. Click Update, reopen the component, and verify persistence for manual USB transfer check.
+        """
+        _run_safeguard_profile_option_web(logged_in_page, "Enable USB Restriction")
+
+
+@allure.feature("Safe Guard")
+@allure.story("Set random Application PIN Timeout in Safe Guard component, save, and verify")
+@pytest.mark.web
+def test_safeguard_random_pin_timeout_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it).
+            4. Ensure 'Enable Safe Guard by Default' is ON and `PIN*` is `SAFEGUARD_PIN` /
+               `SAFEGUARD_DEFAULT_PIN` ('1234').
+            5. Set a random value on 'Application PIN Timeout (in seconds)*', click Update,
+               reopen the component, verify persistence, and print the chosen timeout.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        pin = (
+                os.getenv("SAFEGUARD_PIN", "").strip()
+                or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+                or "1234"
+        )
+
+        with allure.step("Set random Safe Guard Application PIN Timeout and verify persistence"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, timeout_sec = components_page.set_random_safeguard_pin_timeout(
+                        name=target_component,
+                        pin=pin,
+                )
+                print(
+                        f"Safe Guard Application PIN Timeout randomly set to {timeout_sec}s "
+                        f"on component {comp_name!r} (PIN={pin!r})."
+                )
+
+
+@allure.feature("Safe Guard")
+@allure.story("TC-41: Generate random Safe Guard PIN, save/update, and verify user-change options")
+@pytest.mark.web
+def test_safeguard_random_pin_tc41_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it).
+            4. Ensure 'Enable Safe Guard by Default' is ON, generate and set a random 4-digit `PIN*`,
+               and ensure 'Allow User to Change the PIN' and 'Allow User to Change the Profile'
+               are checked so PIN and timeout can be changed manually on the device after OTA.
+            5. Click Update, reopen the component, verify persistence, and print the generated PIN.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+
+        with allure.step("Generate random Safe Guard PIN, update Security component, and verify persistence"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, new_pin, timeout_sec = components_page.set_random_safeguard_pin(
+                        name=target_component,
+                )
+                print(
+                        f"Safe Guard random PIN set to {new_pin!r} on component {comp_name!r} "
+                        f"(Application PIN Timeout={timeout_sec}s; Allow User Change PIN & Profile=ON)."
+                )
+
+
+@allure.feature("Safe Guard")
+@allure.story("Enable Safe Guard on Phone (org.codeaurora.dialer) in Applications, apply Safe Guard in Security, and verify")
+@pytest.mark.web
+def test_safeguard_emergency_call_restriction_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policies, open target policy
+               (`POLICY_NAME`, default 'dev') -> Applications tab -> Edit Component
+               (or open `APP_COMPONENT_NAME` in Policy Components if specified).
+            3. Expand Applications table, search for `Phone` (`org.codeaurora.dialer`) — fail
+               if missing — expand the row, check `Enable Safe Guard`, Update, and verify persistence.
+            4. Navigate to target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it), enable Safe Guard with
+               `PIN*` (`SAFEGUARD_DEFAULT_PIN` / `SAFEGUARD_PIN`, default '1234'), immediate timeout
+               (`SAFEGUARD_PIN_TIMEOUT`, default '0'), and Safe Guard Profile restrictions,
+               Update, and verify persistence.
+            5. Open Policy (`POLICY_NAME`) -> Security tab and verify Safe Guard is applied.
+        """
+        target_policy = os.getenv("POLICY_NAME", "").strip() or "dev"
+        app_component = os.getenv("APP_COMPONENT_NAME", "").strip() or None
+        app_package = os.getenv("SAFEGUARD_APP_PACKAGE", "org.codeaurora.dialer").strip() or "org.codeaurora.dialer"
+        app_label = os.getenv("SAFEGUARD_APP_NAME", "Phone").strip() or "Phone"
+        target_security = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        pin = (
+                os.getenv("SAFEGUARD_PIN", "").strip()
+                or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+                or "1234"
+        )
+        pin_timeout = os.getenv("SAFEGUARD_PIN_TIMEOUT", "0").strip() or "0"
+
+        navigate_to_feature_phone_devices(logged_in_page)
+        sidebar = SidebarMenu(logged_in_page)
+        policies_page = PoliciesPage(logged_in_page)
+        components_page = PolicyComponentsPage(logged_in_page)
+
+        with allure.step(f"Enable Safe Guard on '{app_label}' ({app_package}) in Applications"):
+                if app_component:
+                        sidebar.open_policy_components()
+                        components_page.verify_loaded()
+                        components_page.search_security_component_name(app_component)
+                        components_page.open_component_for_configuration(app_component)
+                else:
+                        sidebar.open_policies()
+                        policies_page.verify_loaded()
+                        policies_page.open_policy_tab_edit_component(target_policy, "Applications")
+                app_comp_name = components_page.enable_application_safeguard(
+                        app_package=app_package,
+                        app_label=app_label,
+                )
+
+        with allure.step("Apply Safe Guard settings on Security component and verify on Policy"):
+                sidebar.open_policy_components()
+                components_page.verify_loaded()
+                comp_name, enabled = components_page.enable_safeguard_profile_options(
+                        option_labels=list(components_page.safeguard_profile_options.keys()),
+                        name=target_security,
+                        pin=pin,
+                        pin_timeout=pin_timeout,
+                )
+                sidebar.open_policies()
+                policies_page.verify_loaded()
+                policies_page.verify_policy_security_safeguard_applied(
+                        policy_name=target_policy,
+                        security_component_name=comp_name,
+                )
+                print(
+                        f"Enabled Safe Guard on '{app_label}' ({app_package}) in Applications component "
+                        f"{app_comp_name!r}, applied Safe Guard on Security component {comp_name!r} "
+                        f"(PIN={pin!r}, Timeout={pin_timeout}s, Restrictions={len(enabled)}), "
+                        f"and verified on policy {target_policy!r}."
+                )
+
+
+@allure.feature("Stealth Mode")
+@allure.story("TC-63: Enable Stealth Mode in Security component, apply profile changes, Update, and verify")
+@pytest.mark.web
+def test_stealth_mode_configure_tc63_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it).
+            4. Ensure 'Enable Stealth Mode by Default' is ON, apply profile updates
+               (Brightness Level, Media Volume, Vibration for Calls, Vibrate On Stealth Mode Toggle,
+               and Allow user to change profile and lock settings).
+            5. Click Update, reopen the component, and verify persistence.
+        """
+        target_security = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        brightness = os.getenv("STEALTH_BRIGHTNESS", "").strip() or None
+        media_volume = os.getenv("STEALTH_MEDIA_VOLUME", "").strip() or None
+
+        with allure.step("Enable and update Stealth Mode settings on Security component"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, applied = components_page.configure_and_update_stealth_mode(
+                        name=target_security,
+                        brightness_level=brightness,
+                        media_volume=media_volume,
+                )
+                print(
+                        f"Stealth Mode enabled and updated on Security component {comp_name!r}: "
+                        f"Brightness={applied['brightness']}, MediaVolume={applied['media_volume']}, "
+                        f"VibrationForCalls={applied['vibration_for_calls']}, "
+                        f"VibrateOnToggle={applied['vibrate_on_toggle']}, "
+                        f"AllowUserChange={applied['allow_user_change']}."
+                )
+
+
+@allure.feature("Stealth Mode")
+@allure.story("Update all Stealth Mode Profile settings in Security component so Settings link can be verified on device")
+@pytest.mark.web
+def test_stealth_mode_profile_settings_link_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`,
+               or newest Security row — does NOT delete it).
+            4. Ensure 'Enable Stealth Mode by Default' is ON, 'Enable Display Off' is OFF,
+               randomize all 5 Profile sliders (Media/Alarm/Ring/Notification Volumes & Brightness),
+               toggle all 8 Profile switches, and ensure 'Allow user to change profile and lock settings' is ON.
+            5. Click Update, reopen the component, verify every Profile setting persisted, and print
+               the new values for manual device Settings / Stealth Mode verification.
+        """
+        target_security = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        overrides = {
+                key: val
+                for key, env_name in (
+                        ("media_volume", "STEALTH_MEDIA_VOLUME"),
+                        ("alarm_volume", "STEALTH_ALARM_VOLUME"),
+                        ("ring_volume", "STEALTH_RING_VOLUME"),
+                        ("notification_volume", "STEALTH_NOTIFICATION_VOLUME"),
+                        ("brightness", "STEALTH_BRIGHTNESS"),
+                )
+                if (val := os.getenv(env_name, "").strip())
+        }
+
+        with allure.step("Update Stealth Mode Profile settings and verify persistence"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, applied = components_page.update_stealth_mode_profile(
+                        name=target_security,
+                        slider_overrides=overrides or None,
+                )
+                summary = ", ".join(f"{k}={v}" for k, v in applied.items())
+                print(f"Stealth Mode Profile updated on {comp_name!r}: {summary}")
+
+
+@allure.feature("Stealth Mode")
+@allure.story("TC-66: Enable Lock Stealth Mode, open Policy components, and verify Safe Guard & locked Stealth Mode settings are viewable")
+@pytest.mark.web
+def test_stealth_mode_locked_view_settings_tc66_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components, open target Security
+               component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME`, without deleting it),
+               ensure 'Enable Safe Guard by Default', 'Enable Stealth Mode by Default', and
+               'Lock Stealth Mode' are ON, click Update, and verify persistence.
+            3. Navigate to Policies, open target policy (`POLICY_NAME`, default 'dev'),
+               verify all Policy component tabs (`General`, `Network`, `Applications`, `Security`,
+               `Kiosk`, `Advanced`), and under `Security` verify both `Safe Guard Settings` and
+               locked `Stealth Mode` Profile settings are visible/viewable.
+        """
+        target_policy = os.getenv("POLICY_NAME", "").strip() or "dev"
+        target_security = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+
+        navigate_to_feature_phone_devices(logged_in_page)
+        sidebar = SidebarMenu(logged_in_page)
+        components_page = PolicyComponentsPage(logged_in_page)
+        policies_page = PoliciesPage(logged_in_page)
+
+        with allure.step("Enable Safe Guard + Lock Stealth Mode on Security component and save"):
+                sidebar.open_policy_components()
+                components_page.verify_loaded()
+                comp_name = components_page.enable_locked_stealth_mode(name=target_security)
+
+        with allure.step(f"Verify all component tabs and Safe Guard + Locked Stealth Mode view on policy {target_policy!r}"):
+                sidebar.open_policies()
+                policies_page.verify_loaded()
+                verified_tabs = policies_page.verify_policy_locked_stealth_and_safeguard_viewable(
+                        policy_name=target_policy,
+                        security_component_name=comp_name,
+                )
+                print(
+                        f"Policy {target_policy!r} checked (tabs={verified_tabs}); Security component "
+                        f"{comp_name!r} has Safe Guard=ON, Stealth Mode=ON, Lock Stealth Mode=ON, "
+                        f"and Profile settings viewable."
+                )
+
+
+
+
+
+
 

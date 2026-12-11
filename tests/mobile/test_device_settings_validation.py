@@ -679,3 +679,52 @@ def test_safeguard_application_pin_timeout(scout_page):
     with allure.step("Verify SafeGuard ON, Settings restricted, and Application PIN Timeout behavior"):
         label, seconds = scout_page.verify_application_pin_timeout("Settings", "com.android.settings", pin="1234")
         print(f"Application PIN Timeout verified for {label!r} ({seconds}s).")
+
+
+@allure.feature("Stealth Mode")
+@allure.story("Open Scout -> Stealth Mode, modify Profile setting, and toggle Stealth Mode switch on device")
+@pytest.mark.mobile
+def test_stealth_mode_profile_and_toggle_on_device(scout_page):
+    """
+    Test Steps:
+        1. Launch Sonim SCOUT -> Utilities -> Stealth Mode.
+        2. Open Profile (`com.sonim.scout.stealthmode:id/activity_main_profile_layout`), check
+           every provisioned Profile setting, and change Profile switches (`Also vibrate for calls` and `LED`).
+        3. Return to Stealth Mode main screen, locate `Stealth Mode` switch
+           (`com.sonim.scout.stealthmode:id/stealth_mode_switch`), enable Stealth Mode ON,
+           verify Profile becomes disabled while Stealth Mode is active, and toggle OFF.
+
+    Expected Results:
+        Provisioned Stealth Mode Profile settings can be modified and Stealth Mode toggle works.
+    """
+    pin = (
+        os.getenv("STEALTH_PIN", "").strip()
+        or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+        or "1234"
+    )
+    with allure.step("Open Stealth Mode on device, check all features, update Profile, and toggle Stealth Mode"):
+        result = scout_page.verify_stealth_mode_profile_and_enable_mode(pin=pin)
+        print(f"Stealth Mode device verification passed: {result}")
+
+
+@allure.feature("Stealth Mode")
+@allure.story("TC-64: Verify Android Settings is linked with Stealth Mode Profile when Stealth Mode is ON")
+@pytest.mark.mobile
+def test_stealth_mode_linked_with_settings_tc64_on_device(scout_page):
+    """
+    Test Steps:
+        1. Launch Sonim SCOUT -> Utilities -> Stealth Mode (unlocking with PIN '1234' if needed).
+        2. Open Profile and randomly change each volume slider (Media, Alarm, Ring, Notification)
+           to a different value from its current value.
+        3. Enable Stealth Mode ON (`com.sonim.scout.stealthmode:id/stealth_mode_switch`).
+        4. Open Android Settings -> Sound & vibration while Stealth Mode is ON and verify every
+           volume matches Stealth Mode Profile; fail on any mismatch, then restore Stealth Mode OFF.
+    """
+    pin = (
+        os.getenv("STEALTH_PIN", "").strip()
+        or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+        or "1234"
+    )
+    with allure.step("Randomize Stealth Mode Profile volumes, enable Stealth Mode, and verify Android Settings"):
+        result = scout_page.verify_stealth_mode_linked_with_settings(pin=pin)
+        print(f"Stealth Mode linked with Android Settings verified: {result}")

@@ -34,6 +34,20 @@ def navigate_to_feature_phone_devices(page) -> DevicesPage:
     return devices_page
 
 
+def _create_and_open_component(page, component_type: str, name: str) -> PolicyComponentsPage:
+    """Open Policy Components, create a component of `component_type`, and open Configure."""
+    SidebarMenu(page).open_policy_components()
+
+    policy_components_page = PolicyComponentsPage(page)
+    policy_components_page.verify_loaded()
+    if component_type == "Kiosk":
+        policy_components_page.create_kiosk_component(name)
+    else:
+        policy_components_page.create_security_component(name)
+    policy_components_page.open_component_for_configuration(name)
+    return policy_components_page
+
+
 def create_and_open_security_component(page, name: str) -> PolicyComponentsPage:
     """Devices -> Policy Components -> create a Security component -> open it
     for configuration.
@@ -43,18 +57,13 @@ def create_and_open_security_component(page, name: str) -> PolicyComponentsPage:
     regression test and the web-to-mobile e2e test. Returns the verified
     PolicyComponentsPage, positioned on the component's configuration screen.
     """
-    # devices_page = DevicesPage(page)
-    # devices_page.open_policy_components()
+    return _create_and_open_component(page, "Security", name)
 
-    side_bar_menu = SidebarMenu(page)
-    side_bar_menu.open_policy_components()   
 
-    policy_components_page = PolicyComponentsPage(page)
-    policy_components_page.verify_loaded()
-    policy_components_page.create_security_component(name)
-    policy_components_page.open_component_for_configuration(name)
-    # policy_components_page.enable_usb_debugging()
-    return policy_components_page
+def create_and_open_kiosk_component(page, name: str) -> PolicyComponentsPage:
+    """Devices -> Policy Components -> create a Kiosk component -> open it for configuration."""
+    return _create_and_open_component(page, "Kiosk", name)
+
 
 def create_policy_and_assign_security_component(page, policy_name: str, component_name: str) -> PoliciesPage:
     # devices_page = DevicesPage(page)
@@ -68,6 +77,18 @@ def create_policy_and_assign_security_component(page, policy_name: str, componen
     policies_page.create_policy(policy_name)
     policies_page.open_policy_for_configuration(policy_name)
     policies_page.attach_custom_security_component(component_name)
+    return policies_page
+
+
+def create_policy_and_assign_kiosk_component(page, policy_name: str, component_name: str) -> PoliciesPage:
+    """Policies -> create a Policy -> attach Kiosk component `component_name` -> save."""
+    SidebarMenu(page).open_policies()
+
+    policies_page = PoliciesPage(page)
+    policies_page.verify_loaded()
+    policies_page.create_policy(policy_name)
+    policies_page.open_policy_for_configuration(policy_name)
+    policies_page.attach_custom_kiosk_component(component_name)
     return policies_page
 
 def navigate_devices_dashboard_search_serial_number(page, device_serial_number: str, policy_name: str) -> DevicesPage:
