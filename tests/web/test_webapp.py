@@ -826,6 +826,112 @@ def test_stealth_mode_locked_view_settings_tc66_web(logged_in_page):
                 )
 
 
+@allure.feature("Call Screening")
+@allure.story("TC-71: Verify Screen Incoming Calls options are accessible, selectable, and persisted via web")
+@pytest.mark.web
+def test_call_screening_incoming_calls_tc71_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components and open the target
+               Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME` / newest Security row;
+               do NOT delete it).
+            3. Locate `Call and Message Screening` -> `Screen Incoming Calls` switch and ensure it
+               is enabled (ON).
+            4. Verify `Voicemail Settings Rules` and `Incoming Call Restrictions` dropdowns are
+               accessible, cycle through selecting every available option in both dropdowns (plus
+               verifying `Upload Incoming Call List*`, `Select Files`, and `Download sample template`
+               when list-based restriction options are selected).
+            5. Save via Update and verify `Screen Incoming Calls` and selected options persist on reopen.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+
+        with allure.step("Verify Screen Incoming Calls options accessible, selectable, and persisted"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, details = components_page.verify_and_select_incoming_call_screening_options(
+                        name=target_component
+                )
+                print(
+                        f"Call Screening Incoming Calls verified on {comp_name!r}: "
+                        f"voicemail_options={details['voicemail_options']}, "
+                        f"restriction_options={details['restriction_options']}, "
+                        f"conditional_controls={details['conditional_controls']}, "
+                        f"saved=({details['saved_voicemail']!r}, {details['saved_restriction']!r})"
+                )
+
+
+@allure.feature("Call Screening")
+@allure.story("Verify Incoming Call Restrictions popup offers the three rule options via web")
+@pytest.mark.web
+def test_call_screening_incoming_restriction_rules_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components and open the target
+               Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME` / newest Security row;
+               do NOT delete it).
+            3. Scroll to `Call and Message Screening` -> `Screen Incoming Calls` ->
+               `Incoming Call Restrictions` and click the rule dropdown selector.
+            4. Verify all three expected options are offered in the popup:
+               - `Allow calls only from contacts`
+               - `Block call list` (block call black list)
+               - `Allow call list` (allow call white list)
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+
+        with allure.step("Verify Incoming Call Restrictions popup offers all three expected rule options"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, found_options = components_page.verify_incoming_call_restriction_rule_options(
+                        name=target_component
+                )
+                print(f"Incoming Call Restrictions rule options on {comp_name!r}: {found_options}")
+
+
+@allure.feature("Call Screening")
+@allure.story("Create new Security component and verify Incoming Call Restrictions defaults to Allow calls only from contacts")
+@pytest.mark.web
+def test_call_screening_default_incoming_restriction_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Click Add Component -> Type: Security -> enter unique test component name -> Add.
+            4. Open edit/Configure on the newly created Security component.
+            5. Expand `Call and Message Screening`, turn ON `Screen Incoming Calls`, and verify
+               `Incoming Call Restrictions` defaults to `Allow calls only from contacts`.
+            6. Delete the temporary test Security component.
+        """
+        suffix = int(time.time())
+        security_component_name = f"Automation-CallScreening-Default-{suffix}"
+
+        with allure.step("Create temporary Security component and verify default Incoming Call Restrictions"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                components_page = create_and_open_security_component(logged_in_page, security_component_name)
+                try:
+                        default_rule = components_page.verify_default_incoming_call_restriction()
+                finally:
+                        SidebarMenu(logged_in_page).open_policy_components()
+                        PolicyComponentsPage(logged_in_page).verify_loaded().delete_component(security_component_name)
+                print(
+                        f"New Security component {security_component_name!r} verified default Incoming Call "
+                        f"Restrictions={default_rule!r} and deleted cleanly."
+                )
+
+
 
 
 

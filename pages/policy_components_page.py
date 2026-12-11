@@ -2,6 +2,7 @@ import os
 import random
 import re
 
+from playwright.sync_api import Locator
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
@@ -125,6 +126,20 @@ class PolicyComponentsPage(BasePage):
         self.stealth_vibrate_on_tap = page.get_by_test_id("stealthMode.profile.vibrateOnTap")
         self.stealth_vibrate_on_toggle = page.get_by_test_id("stealthMode.profile.vibrateOnStealthToggle")
         self.stealth_allow_user_to_change = page.get_by_test_id("stealthMode.allowUserToChange")
+
+        # Call and Message Screening (Security component) locators
+        self.call_screening_section = page.locator(
+            "div[class*='_accordion_']:has-text('Call and Message Screening')"
+        ).first
+        self.call_screening_section_header = self.call_screening_section.locator(
+            "> div[class*='_header_']"
+        ).first
+        self.call_screening_incoming_section = self.call_screening_section.locator(
+            "div[class*='_accordion_']:has-text('Screen Incoming Calls')"
+        ).first
+        self.call_screening_incoming_switch = page.get_by_test_id("callScreening.incomingCalls.enabled")
+        self.call_screening_incoming_voicemail = page.get_by_test_id("callScreening.incomingCalls.voiceMailRule")
+        self.call_screening_incoming_restriction = page.get_by_test_id("callScreening.incomingCalls.restrictionType")
 
         # Applications (Application component) locators
         self.applications_accordion_header = page.locator("div[class*='_header_']:has-text('Applications (')").first
@@ -1247,6 +1262,226 @@ class PolicyComponentsPage(BasePage):
         )
         self.screenshot("stealth_mode_locked_persisted")
         return name
+
+    def _get_dropdown_options(self, wrapper: Locator, label: str) -> list[str]:
+        """Open a custom `_dropdown_` control, read all visible option labels, and close it cleanly."""
+        trigger = wrapper.locator("div[class*='_dropdown_']").first
+        trigger.scroll_into_view_if_needed()
+        self.expect_visible(trigger, f"{label} dropdown")
+        trigger.click()
+        popover = self.page.locator("div[class*='_dropdownOptions_']").last
+        popover.wait_for(state="visible", timeout=self.timeout)
+        option_els = popover.locator("div[class*='_option_']")
+        count = option_els.count()
+        assert count > 0, f"No options found in '{label}' dropdown."
+        options = [option_els.nth(i).inner_text().strip() for i in range(count)]
+        # Close popover by re-clicking the currently selected option (or trigger)
+        selected_opt = popover.locator("div[class*='_selected_']").first
+        if selected_opt.count() > 0:
+            selected_opt.click()
+        else:
+            option_els.first.click()
+        popover.wait_for(state="hidden", timeout=self.timeout)
+        return options
+
+    def _select_custom_dropdown_option(self, wrapper: Locator, label: str, option_text: str) -> str:
+        """Open a custom `_dropdown_` control, verify `option_text` is accessible, select it, and verify label."""
+        trigger = wrapper.locator("div[class*='_dropdown_']").first
+        trigger.scroll_into_view_if_needed()
+        trigger.click()
+        popover = self.page.locator("div[class*='_dropdownOptions_']").last
+        popover.wait_for(state="visible", timeout=self.timeout)
+        option_el = popover.locator("div[class*='_option_']").filter(has_text=re.compile(f"^{re.escape(option_text)}$")).first
+        self.expect_visible(option_el, f"{label} option '{option_text}'")
+        option_el.click()
+        popover.wait_for(state="hidden", timeout=self.timeout)
+        selected_label = wrapper.locator("span[class*='_selectedLabel_']").first
+        expect(selected_label).to_have_text(option_text, timeout=5000)
+        log.info("%s -> selected '%s'", label, option_text)
+        return option_text
+
+    def verify_and_select_incoming_call_screening_options(
+        self,
+        name: str | None = None,
+    ) -> tuple[str, dict[str, object]]:
+        """
+        TC-71 (Web): Open target Security component (without deleting it), expand
+        `Call and Message Screening`, ensure `Screen Incoming Calls` is enabled, verify and
+        select every option under `Voicemail Settings Rules` and `Incoming Call Restrictions`
+        (plus conditional `Upload Incoming Call List*` controls for list-based restrictions),
+        save via Update, and verify persistence on reopen.
+        """
+        name = self._open_security_component(name)
+        self.call_screening_section.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_section, "Call and Message Screening section")
+
+        if not self.call_screening_incoming_switch.is_visible():
+            self.click(self.call_screening_section_header, "Call and Message Screening header")
+
+        self.call_screening_incoming_switch.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_incoming_switch, "Screen Incoming Calls switch")
+        self.toggle_switch_on(self.call_screening_incoming_switch, "Screen Incoming Calls")
+
+        self.expect_visible(self.call_screening_incoming_voicemail, "Voicemail Settings Rules field")
+        self.expect_visible(self.call_screening_incoming_restriction, "Incoming Call Restrictions field")
+
+        # 1. Inspect and cycle through every Voicemail Settings Rules option
+        initial_vm = (
+            self.call_screening_incoming_voicemail.locator("span[class*='_selectedLabel_']").first.inner_text().strip()
+        )
+        vm_options = self._get_dropdown_options(self.call_screening_incoming_voicemail, "Voicemail Settings Rules")
+        for opt in vm_options:
+            self._select_custom_dropdown_option(self.call_screening_incoming_voicemail, "Voicemail Settings Rules", opt)
+
+        # Pick an alternate valid Voicemail option (or restore/keep valid) so Update persists cleanly
+        saved_vm = next((o for o in vm_options if o != initial_vm), initial_vm)
+        self._select_custom_dropdown_option(self.call_screening_incoming_voicemail, "Voicemail Settings Rules", saved_vm)
+
+        # 2. Inspect and cycle through every Incoming Call Restrictions option + conditional upload controls
+        rc_options = self._get_dropdown_options(self.call_screening_incoming_restriction, "Incoming Call Restrictions")
+        conditional_controls_verified: dict[str, list[str]] = {}
+        for opt in rc_options:
+            self._select_custom_dropdown_option(self.call_screening_incoming_restriction, "Incoming Call Restrictions", opt)
+            if "list" in opt.lower():
+                upload_label = self.call_screening_incoming_section.get_by_text("Upload Incoming Call List").first
+                select_files = self.call_screening_incoming_section.get_by_text("Select Files").first
+                download_sample = self.call_screening_incoming_section.get_by_role(
+                    "button", name="Download sample template"
+                ).first
+                self.expect_visible(upload_label, f"Upload Incoming Call List label ({opt})")
+                self.expect_visible(select_files, f"Select Files control ({opt})")
+                self.expect_visible(download_sample, f"Download sample template button ({opt})")
+                conditional_controls_verified[opt] = [
+                    "Upload Incoming Call List*",
+                    "Select Files",
+                    "Download sample template",
+                ]
+
+        # Select non-file-required option so Update saves cleanly without missing CSV attachment
+        saved_rc = next((o for o in rc_options if "contacts" in o.lower()), rc_options[0])
+        self._select_custom_dropdown_option(
+            self.call_screening_incoming_restriction, "Incoming Call Restrictions", saved_rc
+        )
+
+        self.screenshot("call_screening_incoming_options_verified")
+        self._save_and_reopen_security_component(name, "Call Screening Incoming Calls", verify_safeguard=False)
+
+        self.call_screening_incoming_switch.scroll_into_view_if_needed()
+        expect(self.call_screening_incoming_switch.locator("[role='switch']")).to_have_attribute(
+            "aria-checked", "true", timeout=5000
+        )
+        expect(self.call_screening_incoming_voicemail.locator("span[class*='_selectedLabel_']").first).to_have_text(
+            saved_vm, timeout=5000
+        )
+        expect(self.call_screening_incoming_restriction.locator("span[class*='_selectedLabel_']").first).to_have_text(
+            saved_rc, timeout=5000
+        )
+        self.screenshot("call_screening_incoming_options_persisted")
+        return name, {
+            "voicemail_options": vm_options,
+            "restriction_options": rc_options,
+            "conditional_controls": conditional_controls_verified,
+            "saved_voicemail": saved_vm,
+            "saved_restriction": saved_rc,
+        }
+
+    def verify_incoming_call_restriction_rule_options(
+        self,
+        name: str | None = None,
+        expected_options: tuple[str, ...] = (
+            "Allow calls only from contacts",
+            "Block call list",
+            "Allow call list",
+        ),
+    ) -> tuple[str, list[str]]:
+        """
+        Open target Security component (without deleting it), navigate to
+        `Call and Message Screening` -> `Screen Incoming Calls` -> `Incoming Call Restrictions`,
+        click the dropdown trigger, capture all options in the popup, and assert the three
+        expected restriction rules are offered.
+        """
+        name = self._open_security_component(name)
+        self.call_screening_section.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_section, "Call and Message Screening section")
+
+        if not self.call_screening_incoming_switch.is_visible():
+            self.click(self.call_screening_section_header, "Call and Message Screening header")
+
+        if not self.call_screening_incoming_restriction.is_visible():
+            self.toggle_switch_on(self.call_screening_incoming_switch, "Screen Incoming Calls")
+
+        self.call_screening_incoming_restriction.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_incoming_restriction, "Incoming Call Restrictions field")
+
+        trigger_span = self.call_screening_incoming_restriction.locator(
+            "div[class*='_dropdown_'] span[class*='_selectedLabel_']"
+        ).first
+        trigger_span.scroll_into_view_if_needed()
+        self.expect_visible(trigger_span, "Incoming Call Restrictions rule selector")
+        trigger_span.click()
+
+        popover = self.page.locator("div[class*='_dropdownOptions_']").last
+        popover.wait_for(state="visible", timeout=self.timeout)
+        option_els = popover.locator("div[class*='_option_']")
+        count = option_els.count()
+        found_options: list[str] = []
+        for idx in range(count):
+            opt_el = option_els.nth(idx)
+            self.expect_visible(opt_el, f"Incoming Call Restrictions popup option #{idx + 1}")
+            found_options.append(opt_el.inner_text().strip())
+
+        self.screenshot("call_screening_restriction_rules_popup")
+
+        # Close popup cleanly by clicking the currently highlighted/first option
+        selected_opt = popover.locator("div[class*='_selected_']").first
+        if selected_opt.count() > 0:
+            selected_opt.click()
+        else:
+            option_els.first.click()
+        popover.wait_for(state="hidden", timeout=self.timeout)
+
+        missing = [opt for opt in expected_options if opt not in found_options]
+        assert not missing, (
+            f"Incoming Call Restrictions popup missing expected options {missing}; found={found_options}"
+        )
+        assert len(found_options) == len(expected_options), (
+            f"Expected {len(expected_options)} rule options {list(expected_options)}, got {found_options}"
+        )
+        log.info("Verified Incoming Call Restrictions popup options on '%s': %s", name, found_options)
+        return name, found_options
+
+    def _expand_call_screening_incoming(self) -> None:
+        """Scroll to `Call and Message Screening`, expand it if collapsed, and reveal `Screen Incoming Calls`."""
+        self.call_screening_section.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_section, "Call and Message Screening section")
+        if not self.call_screening_incoming_switch.is_visible():
+            self.click(self.call_screening_section_header, "Call and Message Screening header")
+        self.call_screening_incoming_switch.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_incoming_switch, "Screen Incoming Calls switch")
+
+    def verify_default_incoming_call_restriction(
+        self,
+        expected_default: str = "Allow calls only from contacts",
+    ) -> str:
+        """
+        On a newly created Security component edit page, open `Call and Message Screening`,
+        enable `Screen Incoming Calls`, and verify that `Incoming Call Restrictions` defaults
+        to `'Allow calls only from contacts'`.
+        """
+        self._expand_call_screening_incoming()
+        self.toggle_switch_on(self.call_screening_incoming_switch, "Screen Incoming Calls")
+        self.call_screening_incoming_restriction.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_incoming_restriction, "Incoming Call Restrictions field")
+
+        selected_label = self.call_screening_incoming_restriction.locator("span[class*='_selectedLabel_']").first
+        self.expect_visible(selected_label, "Default Incoming Call Restrictions value")
+        actual_default = selected_label.inner_text().strip()
+        self.screenshot("call_screening_default_incoming_restriction")
+        assert actual_default == expected_default, (
+            f"Expected default Incoming Call Restrictions rule to be {expected_default!r}, got {actual_default!r}"
+        )
+        log.info("Verified default Incoming Call Restrictions rule is '%s'.", actual_default)
+        return actual_default
 
     # def disable_usb_connection_settings(self) -> None:
     #     self.expect_visible(self.usb_connection_settings, "USB Connection Settings")
