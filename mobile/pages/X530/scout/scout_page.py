@@ -157,6 +157,44 @@ class ScoutPage(MobileBasePage):
         )
         self.scout_utilities_nexableconnect_option = 'new UiSelector().text("NEXA BLE Connect")'
         self.scout_utilities_callscreening_option = 'new UiSelector().text("Call Screening")'
+        self.call_screening_package = 'new UiSelector().packageName("com.sonim.scout.callscreening")'
+        self.call_screening_incoming_calls_item = 'new UiSelector().text("Incoming Calls")'
+        self.call_screening_incoming_switch = (
+            'new UiSelector().resourceId("com.sonim.scout.callscreening:id/setting_sw").instance(0)'
+        )
+        self.call_screening_title_list_first = (
+            'new UiSelector().resourceId("com.sonim.scout.callscreening:id/title_list").instance(0)'
+        )
+        self.call_screening_incoming_setting_row = (
+            'new UiSelector().resourceId("com.sonim.scout.callscreening:id/title_list").text("Incoming Calls Setting")'
+        )
+        self.call_screening_voicemail_settings = 'new UiSelector().text("Voicemail Settings")'
+        self.call_screening_rule_dialog_title = (
+            'new UiSelector().resourceId("com.sonim.scout.callscreening:id/title").text("Please select a rule")'
+        )
+        self.call_screening_rule_group = 'new UiSelector().resourceId("com.sonim.scout.callscreening:id/rg_rule")'
+        self.call_screening_incoming_rule_options = {
+            "Allow calls only from contacts": 'new UiSelector().resourceId("com.sonim.scout.callscreening:id/rb_rule1")',
+            "Block call list": 'new UiSelector().resourceId("com.sonim.scout.callscreening:id/rb_rule2")',
+            "Allow call list": 'new UiSelector().resourceId("com.sonim.scout.callscreening:id/rb_rule3")',
+        }
+        self.call_screening_outgoing_calls_item = 'new UiSelector().text("Outgoing Calls")'
+        self.call_screening_outgoing_switch = (
+            'new UiSelector().resourceId("com.sonim.scout.callscreening:id/setting_sw").instance(1)'
+        )
+        self.call_screening_outgoing_setting_row = (
+            'new UiSelector().resourceId("com.sonim.scout.callscreening:id/title_list").text("Outgoing Calls Setting")'
+        )
+        self.call_screening_outgoing_rule_options = {
+            "Allow calls only to contacts": 'new UiSelector().resourceId("com.sonim.scout.callscreening:id/rb_rule1")',
+            "Block call list": 'new UiSelector().resourceId("com.sonim.scout.callscreening:id/rb_rule2")',
+            "Allow call list": 'new UiSelector().resourceId("com.sonim.scout.callscreening:id/rb_rule3")',
+        }
+        self.permission_controller_title_row = (
+            'new UiSelector().resourceId("com.android.permissioncontroller:id/title_and_subtitle")'
+        )
+        self.permission_controller_radio_second = 'new UiSelector().className("android.widget.RadioButton").instance(1)'
+        self.permission_controller_confirm_btn = 'new UiSelector().resourceId("android:id/button1")'
         self.scout_utilities_stealthmode_option = 'new UiSelector().text("Stealth Mode")'
         self.stealth_mode_package = 'new UiSelector().packageName("com.sonim.scout.stealthmode")'
         self.stealth_mode_switch_layout = (
@@ -1430,6 +1468,405 @@ class ScoutPage(MobileBasePage):
     def scout_utilities_callscreening_option_available(self):
         assert self.find_with_scroll(self.scout_utilities_callscreening_option, "Scout Call Screening option not visible")
         log.info(f"DEBUG callscreening_information present immediately: {self.is_element_present(self.scout_utilities_callscreening_option)}")
+
+    def open_call_screening(self) -> None:
+        """Open Call Screening fresh from Scout -> Utilities and wait for it to load."""
+        self.adb.force_stop("com.sonim.scout.callscreening")
+        self.open_scout()
+        self.navigate_to_scout_menu("utilities")
+        self.scout_utilities_callscreening_option_available()
+        self.tap_with_scroll(self.scout_utilities_callscreening_option, "Call Screening")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_package, "Call Screening application")
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_incoming_calls_item, "Incoming Calls option"
+        )
+
+    def _focus_and_activate_call_screening_target(
+        self,
+        switch_selector: str,
+        row_label_selector: str,
+        description: str,
+        target: str = "switch",
+    ) -> None:
+        """
+        Focus the Call Screening row via `dpad_down`, move to `target` (`"switch"` via `dpad_right`
+        or `"row"` via `dpad_left`), and activate via `dpad_center`.
+        """
+        for _ in range(5):
+            sw_el = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, switch_selector, description)
+            row_el = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, row_label_selector, f"{description} row")
+            if sw_el.get_attribute("focused") == "true" or row_el.get_attribute("focused") == "true":
+                break
+            self.adb.press_key("dpad_down")
+            time.sleep(0.25)
+
+        target_selector = switch_selector if target == "switch" else row_label_selector
+        move_key = "dpad_right" if target == "switch" else "dpad_left"
+
+        activated = False
+        for _ in range(4):
+            target_el = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, target_selector, description)
+            if target_el.get_attribute("focused") == "true":
+                self.adb.press_key("dpad_center")
+                activated = True
+                break
+            self.adb.press_key(move_key)
+            time.sleep(0.25)
+
+        if not activated:
+            self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, target_selector, description).click()
+        time.sleep(0.8)
+
+    def _focus_and_toggle_call_screening_switch(
+        self,
+        switch_selector: str,
+        row_label_selector: str,
+        description: str,
+    ) -> None:
+        """Focus the row via `dpad_down`, move right onto `switch_selector`, and press `dpad_center`."""
+        self._focus_and_activate_call_screening_target(
+            switch_selector=switch_selector,
+            row_label_selector=row_label_selector,
+            description=description,
+            target="switch",
+        )
+
+    def _open_incoming_calls_setting_menu(self) -> tuple[bool, object]:
+        """
+        Open Call Screening -> ensure Incoming Calls switch (`setting_sw` instance 0) is enabled ->
+        tap `Incoming Calls` -> verify `Incoming Calls Setting` and `Voicemail Settings` appear
+        (without entering `Voicemail Settings`) and return `(was_enabled, incoming_calls_setting_row)`.
+        """
+        self.open_call_screening()
+
+        sw = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_incoming_switch, "Incoming Calls switch"
+        )
+        was_enabled = sw.get_attribute("checked") == "true"
+        if not was_enabled:
+            self._focus_and_toggle_call_screening_switch(
+                self.call_screening_incoming_switch,
+                self.call_screening_incoming_calls_item,
+                "Incoming Calls switch",
+            )
+            self._handle_call_screening_permission_prompt_if_shown()
+            sw = self.wait_visible(
+                AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_incoming_switch, "Incoming Calls switch (enabled)"
+            )
+            assert sw.get_attribute("checked") == "true", "Failed to enable Incoming Calls switch in Call Screening."
+
+        self.tap_uiautomator(self.call_screening_incoming_calls_item, "Incoming Calls option")
+        time.sleep(0.8)
+        self.driver.implicitly_wait(1.0)
+        try:
+            in_submenu = self.is_element_present(self.call_screening_incoming_setting_row)
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+        if not in_submenu:
+            # Ensure D-pad focus moves back onto 'Incoming Calls' label and activate via dpad_center
+            self.adb.press_key("dpad_left")
+            time.sleep(0.3)
+            self.adb.press_key("dpad_center")
+            time.sleep(0.8)
+
+        first_item = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_incoming_setting_row, "Incoming Calls Setting row"
+        )
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_voicemail_settings, "Voicemail Settings option"
+        )
+        return was_enabled, first_item
+
+    def _read_incoming_rule_dialog(
+        self,
+        rule_options: dict[str, str] | None = None,
+    ) -> dict[str, dict[str, object]]:
+        """Assert `Please select a rule` dialog is visible with all three expected options."""
+        options_map = rule_options or self.call_screening_incoming_rule_options
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_rule_dialog_title, "Please select a rule dialog"
+        )
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_rule_group, "Call Screening rule group")
+
+        verified_rules: dict[str, dict[str, object]] = {}
+        for label, selector in options_map.items():
+            opt = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, selector, f"Rule option '{label}'")
+            actual_text = (opt.text or "").strip()
+            enabled = opt.get_attribute("enabled") == "true"
+            assert actual_text == label, f"Expected rule text {label!r}, got {actual_text!r}"
+            assert enabled, f"Rule option {label!r} is disabled on device."
+            verified_rules[label] = {
+                "enabled": enabled,
+                "checked": opt.get_attribute("checked") == "true",
+            }
+        return verified_rules
+
+    def _return_from_incoming_rule_dialog(self) -> None:
+        """Navigate cleanly back from the rule dialog to Call Screening's main screen."""
+        self.adb.press_key("back")
+        time.sleep(0.6)
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_title_list_first, "Incoming Calls Setting submenu"
+        )
+        self.adb.press_key("back")
+        time.sleep(0.6)
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_incoming_calls_item, "Call Screening main screen"
+        )
+
+    def verify_call_screening_incoming_setting_accessible_tc71(self) -> dict[str, object]:
+        """
+        TC-71 (Device): Launch Scout -> Utilities -> Call Screening, ensure Incoming Calls
+        (`setting_sw` instance 0) is enabled, open Incoming Calls -> Incoming Calls Setting
+        (`title_list` instance 0), verify all rule options (`Allow calls only from contacts`,
+        `Block call list`, `Allow call list`) are visible and accessible without entering
+        `Voicemail Settings`, and navigate back cleanly.
+        """
+        was_enabled, first_item = self._open_incoming_calls_setting_menu()
+        first_item.click()
+        verified_rules = self._read_incoming_rule_dialog()
+        self.screenshot("call_screening_incoming_rules_tc71_device")
+        self._return_from_incoming_rule_dialog()
+
+        return {
+            "incoming_calls_was_enabled": was_enabled,
+            "incoming_calls_enabled": True,
+            "submenu_items": ["Incoming Calls Setting", "Voicemail Settings (verified present, not opened)"],
+            "rules": verified_rules,
+        }
+
+    def verify_and_select_all_incoming_call_rules_on_device(
+        self,
+        final_rule: str | None = None,
+    ) -> dict[str, object]:
+        """
+        Open Call Screening -> Incoming Calls -> Incoming Calls Setting (`title_list` instance 0),
+        verify `Please select a rule` offers `Allow calls only from contacts`, `Block call list`, and
+        `Allow call list`, tap and set every single option one by one (confirming each becomes
+        `checked=true` when reopened), finish with `final_rule` (or restore initial rule), and
+        return cleanly without entering `Voicemail Settings`.
+        """
+        was_enabled, first_item = self._open_incoming_calls_setting_menu()
+        first_item.click()
+        initial_rules = self._read_incoming_rule_dialog()
+        initial_rule = next(
+            (label for label, info in initial_rules.items() if info["checked"]),
+            "Allow calls only from contacts",
+        )
+        end_rule = final_rule or initial_rule
+
+        # Test other rules first and finish on `end_rule` so it remains selected
+        ordered_rules = [r for r in self.call_screening_incoming_rule_options if r != end_rule] + [end_rule]
+        selected_sequence: list[str] = []
+
+        for label in ordered_rules:
+            selector = self.call_screening_incoming_rule_options[label]
+            opt = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, selector, f"Select rule '{label}'")
+            opt.click()
+            # Selecting a radio button closes the dialog back to the Incoming Calls Setting submenu
+            submenu_row = self.wait_visible(
+                AppiumBy.ANDROID_UIAUTOMATOR,
+                self.call_screening_incoming_setting_row,
+                f"Incoming Calls Setting submenu after selecting '{label}'",
+            )
+            submenu_row.click()
+            reopened_state = self._read_incoming_rule_dialog()
+            assert reopened_state[label]["checked"], (
+                f"Expected rule {label!r} to be checked after selection, got {reopened_state}"
+            )
+            selected_sequence.append(label)
+            self.screenshot(f"call_screening_rule_selected_{len(selected_sequence)}")
+
+        self._return_from_incoming_rule_dialog()
+
+        return {
+            "incoming_calls_was_enabled": was_enabled,
+            "initial_rule": initial_rule,
+            "verified_selectable_rules": selected_sequence,
+            "selected_rule": end_rule,
+        }
+
+    def configure_incoming_call_allow_contacts_tc74(self) -> dict[str, object]:
+        """
+        TC-74 (Device):
+            1. Open Scout -> Utilities -> Call Screening (`new UiSelector().text("Call Screening")`).
+            2. Confirm Incoming Calls switch (`setting_sw` instance 0) state; if disabled, enable it
+               and confirm `checked="true"`.
+            3. Tap `Incoming Calls` and open `Incoming Calls Setting` (`title_list` instance 0).
+            4. Locate `com.sonim.scout.callscreening:id/rb_rule1` (`Allow calls only from contacts`),
+               select it, reopen `Incoming Calls Setting` to verify `checked="true"`, and navigate
+               back to the device Home screen.
+        """
+        was_enabled, first_item = self._open_incoming_calls_setting_menu()
+        first_item.click()
+        self._read_incoming_rule_dialog()
+
+        rule1_selector = self.call_screening_incoming_rule_options["Allow calls only from contacts"]
+        rb_rule1 = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, rule1_selector, "Rule 1 (Allow calls only from contacts)")
+        rb_rule1.click()
+        # Selecting a radio button closes the dialog back to the Incoming Calls Setting submenu
+        submenu_row = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.call_screening_incoming_setting_row,
+            "Incoming Calls Setting submenu after selecting rb_rule1",
+        )
+        submenu_row.click()
+        reopened_state = self._read_incoming_rule_dialog()
+        assert reopened_state["Allow calls only from contacts"]["checked"], (
+            f"Expected rb_rule1 ('Allow calls only from contacts') to be checked, got {reopened_state}"
+        )
+
+        self.screenshot("call_screening_rb_rule1_tc74_device")
+        self._return_from_incoming_rule_dialog()
+        self.adb.press_key("home")
+        time.sleep(0.8)
+
+        return {
+            "incoming_calls_was_enabled": was_enabled,
+            "incoming_calls_enabled": True,
+            "selected_rule": "Allow calls only from contacts",
+            "selected_resource_id": "com.sonim.scout.callscreening:id/rb_rule1",
+            "returned_home": True,
+        }
+
+    def verify_call_screening_default_incoming_rule_tc73(
+        self,
+        expected_default: str = "Allow calls only from contacts",
+    ) -> dict[str, object]:
+        """
+        TC-73 (Device): Launch Scout -> Utilities -> Call Screening, ensure Incoming Calls switch
+        (`setting_sw` instance 0) is enabled, open Incoming Calls -> Incoming Calls Setting
+        (`title_list` instance 0), verify all rule options are available, assert
+        `'Allow calls only from contacts'` is selected by default (`checked=true`), and return cleanly.
+        """
+        was_enabled, first_item = self._open_incoming_calls_setting_menu()
+        first_item.click()
+        rules = self._read_incoming_rule_dialog()
+        self.screenshot("call_screening_default_rule_tc73_device")
+        selected = [label for label, info in rules.items() if info["checked"]]
+        self._return_from_incoming_rule_dialog()
+
+        assert selected == [expected_default], (
+            f"Expected default Incoming Call rule to be [{expected_default!r}], got {selected} (details={rules})"
+        )
+        return {
+            "incoming_calls_was_enabled": was_enabled,
+            "default_rule": expected_default,
+            "rules": rules,
+        }
+
+    def _handle_call_screening_permission_prompt_if_shown(self) -> bool:
+        """
+        Handle the first-time `com.android.permissioncontroller` default-app role dialog when enabling
+        Outgoing Calls (`setting_sw` instance 1): select the second option (`RadioButton` instance 1)
+        and confirm without touching `dont_ask_again`, then return cleanly to Call Screening.
+        """
+        self.driver.implicitly_wait(1.0)
+        try:
+            shown = (
+                self.driver.current_package == "com.android.permissioncontroller"
+                or self.is_element_present(self.permission_controller_title_row)
+            )
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+        if not shown:
+            return False
+
+        second_radio = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.permission_controller_radio_second,
+            "PermissionController Call Screening RadioButton (2nd option)",
+        )
+        second_radio.click()
+        time.sleep(0.4)
+
+        self.driver.implicitly_wait(0.8)
+        try:
+            if self.is_element_present(self.permission_controller_confirm_btn):
+                self.tap_uiautomator(self.permission_controller_confirm_btn, "PermissionController confirm button")
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_package, "Call Screening after permission")
+        return True
+
+    def verify_call_screening_outgoing_calls_tc75(self) -> dict[str, object]:
+        """
+        TC-75 (Device): Launch Scout -> Utilities -> Call Screening, verify Outgoing Calls switch
+        (`setting_sw` instance 1) can be enabled (handling first-time PermissionController prompt if
+        shown), open `Outgoing Calls` -> `Outgoing Calls Setting` (`title_list` instance 0), verify
+        all three rules (`Allow calls only to contacts`, `Block call list`, `Allow call list`) are
+        available, navigate back, verify disabling (`checked=false`), and restore initial state.
+        """
+        self.open_call_screening()
+        sw = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_outgoing_switch, "Outgoing Calls switch"
+        )
+        was_enabled = sw.get_attribute("checked") == "true"
+
+        # Ensure Outgoing Calls switch is enabled ON via D-pad (persists on X530; handle permission prompt if shown)
+        prompt_handled = False
+        if not was_enabled:
+            self._focus_and_toggle_call_screening_switch(
+                self.call_screening_outgoing_switch,
+                self.call_screening_outgoing_calls_item,
+                "Outgoing Calls switch",
+            )
+            prompt_handled = self._handle_call_screening_permission_prompt_if_shown()
+            sw = self.wait_visible(
+                AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_outgoing_switch, "Outgoing Calls switch (enabled)"
+            )
+            assert sw.get_attribute("checked") == "true", "Failed to enable Outgoing Calls switch in Call Screening."
+
+        # Open Outgoing Calls via D-pad (focus 'Outgoing Calls' row and press dpad_center)
+        self._focus_and_activate_call_screening_target(
+            switch_selector=self.call_screening_outgoing_switch,
+            row_label_selector=self.call_screening_outgoing_calls_item,
+            description="Outgoing Calls option",
+            target="row",
+        )
+
+        first_item = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_outgoing_setting_row, "Outgoing Calls Setting row"
+        )
+        first_item.click()
+        rules = self._read_incoming_rule_dialog(self.call_screening_outgoing_rule_options)
+        self.screenshot("call_screening_outgoing_rules_tc75_device")
+        self._return_from_incoming_rule_dialog()
+
+        # Verify disable transition -> OFF via D-pad
+        self._focus_and_toggle_call_screening_switch(
+            self.call_screening_outgoing_switch,
+            self.call_screening_outgoing_calls_item,
+            "Outgoing Calls switch (to disable)",
+        )
+        sw = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_outgoing_switch, "Outgoing Calls switch (disabled)"
+        )
+        assert sw.get_attribute("checked") == "false", "Failed to disable Outgoing Calls switch in Call Screening."
+
+        # If Outgoing Calls was originally enabled, re-enable it so enable/disable round-trip restores state
+        if was_enabled:
+            self._focus_and_toggle_call_screening_switch(
+                self.call_screening_outgoing_switch,
+                self.call_screening_outgoing_calls_item,
+                "Outgoing Calls switch (restore ON)",
+            )
+            prompt_handled = self._handle_call_screening_permission_prompt_if_shown() or prompt_handled
+            sw = self.wait_visible(
+                AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_outgoing_switch, "Outgoing Calls switch (restored ON)"
+            )
+            assert sw.get_attribute("checked") == "true", "Failed to re-enable Outgoing Calls switch."
+
+        self.screenshot("call_screening_outgoing_toggle_tc75_device")
+        return {
+            "outgoing_calls_was_enabled": was_enabled,
+            "enable_verified": True,
+            "disable_verified": True,
+            "permission_prompt_handled": prompt_handled,
+            "rules": rules,
+        }
 
     ############ -- Stealth Mode methods -- #############
     def scout_utilities_stealthmode_option_available(self):

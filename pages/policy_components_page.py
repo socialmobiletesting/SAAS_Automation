@@ -140,6 +140,14 @@ class PolicyComponentsPage(BasePage):
         self.call_screening_incoming_switch = page.get_by_test_id("callScreening.incomingCalls.enabled")
         self.call_screening_incoming_voicemail = page.get_by_test_id("callScreening.incomingCalls.voiceMailRule")
         self.call_screening_incoming_restriction = page.get_by_test_id("callScreening.incomingCalls.restrictionType")
+        self.call_screening_outgoing_section = self.call_screening_section.locator(
+            "div[class*='_accordion_']:has-text('Screen Outgoing Calls')"
+        ).first
+        self.call_screening_outgoing_section_header = self.call_screening_outgoing_section.locator(
+            "> div[class*='_header_']"
+        ).first
+        self.call_screening_outgoing_switch = page.get_by_test_id("callScreening.outgoingCalls.enabled")
+        self.call_screening_outgoing_restriction = page.get_by_test_id("callScreening.outgoingCalls.restrictionType")
 
         # Applications (Application component) locators
         self.applications_accordion_header = page.locator("div[class*='_header_']:has-text('Applications (')").first
@@ -708,11 +716,11 @@ class PolicyComponentsPage(BasePage):
         self.search(name, "component search box")
 
     def open_component_for_configuration(self, name: str) -> None:
-        row = self.page.locator(f"//tr[.//td[@title='{name}']]")
-        row.wait_for(timeout=self.timeout)
-
-        if row.count() == 0 or not row.first.is_visible():
-            raise AssertionError(f"Security component '{name}' not found in the list.")
+        row = self.page.locator(f"//tr[.//td[@title='{name}']]").first
+        try:
+            expect(row).to_be_visible(timeout=self.timeout)
+        except AssertionError as exc:
+            raise AssertionError(f"Security component '{name}' not found in the list.") from exc
 
         self.click(row.locator("button[title='Configure']"), f"Configure button for '{name}'")
 
@@ -1482,6 +1490,148 @@ class PolicyComponentsPage(BasePage):
         )
         log.info("Verified default Incoming Call Restrictions rule is '%s'.", actual_default)
         return actual_default
+
+    def verify_outgoing_calls_toggle_and_options(
+        self,
+        name: str | None = None,
+    ) -> tuple[str, dict[str, object]]:
+        """
+        TC-75 (Web): Open target Security component (without deleting it), expand
+        `Call and Message Screening` -> `Screen Outgoing Calls`, verify enabling and
+        disabling the `Screen Outgoing Calls` switch (including hiding/showing
+        `Outgoing Call Restrictions`), verify every option in `Outgoing Call Restrictions`
+        is accessible (`Allow calls only from contacts`, `Block call list`, `Allow call list`)
+        plus conditional `Upload Outgoing Call List*` controls, and restore initial switch state.
+        """
+        name = self._open_security_component(name)
+        self.call_screening_section.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_section, "Call and Message Screening section")
+        if not self.call_screening_outgoing_section.is_visible():
+            self.click(self.call_screening_section_header, "Call and Message Screening header")
+
+        self.call_screening_outgoing_section.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_outgoing_section, "Screen Outgoing Calls section")
+        if not self.call_screening_outgoing_switch.is_visible():
+            self.click(self.call_screening_outgoing_section_header, "Screen Outgoing Calls header")
+
+        self.call_screening_outgoing_switch.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_outgoing_switch, "Screen Outgoing Calls switch")
+        switch_role = self.call_screening_outgoing_switch.locator("[role='switch']")
+        initial_enabled = switch_role.get_attribute("aria-checked") == "true"
+
+        # 1. Verify disable
+        self.toggle_switch_off(self.call_screening_outgoing_switch, "Screen Outgoing Calls")
+        expect(switch_role).to_have_attribute("aria-checked", "false", timeout=5000)
+        expect(self.call_screening_outgoing_restriction).not_to_be_visible(timeout=5000)
+
+        # 2. Verify enable
+        self.toggle_switch_on(self.call_screening_outgoing_switch, "Screen Outgoing Calls")
+        expect(switch_role).to_have_attribute("aria-checked", "true", timeout=5000)
+        self.call_screening_outgoing_restriction.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_outgoing_restriction, "Outgoing Call Restrictions field")
+
+        # 3. Verify all Outgoing Call Restrictions options are accessible
+        rc_options = self._get_dropdown_options(self.call_screening_outgoing_restriction, "Outgoing Call Restrictions")
+        conditional_controls_verified: dict[str, list[str]] = {}
+        for opt in rc_options:
+            self._select_custom_dropdown_option(
+                self.call_screening_outgoing_restriction, "Outgoing Call Restrictions", opt
+            )
+            if "list" in opt.lower():
+                upload_label = self.call_screening_outgoing_section.get_by_text("Upload Outgoing Call List").first
+                select_files = self.call_screening_outgoing_section.get_by_text("Select Files").first
+                download_sample = self.call_screening_outgoing_section.get_by_role(
+                    "button", name="Download sample template"
+                ).first
+                self.expect_visible(upload_label, f"Upload Outgoing Call List label ({opt})")
+                self.expect_visible(select_files, f"Select Files control ({opt})")
+                self.expect_visible(download_sample, f"Download sample template button ({opt})")
+                conditional_controls_verified[opt] = [
+                    "Upload Outgoing Call List*",
+                    "Select Files",
+                    "Download sample template",
+                ]
+
+        restored_rc = next((o for o in rc_options if "contacts" in o.lower()), rc_options[0])
+        self._select_custom_dropdown_option(
+            self.call_screening_outgoing_restriction, "Outgoing Call Restrictions", restored_rc
+        )
+        self.screenshot("call_screening_outgoing_toggle_and_options")
+
+        if not initial_enabled:
+            self.toggle_switch_off(self.call_screening_outgoing_switch, "Screen Outgoing Calls (restore OFF)")
+            expect(switch_role).to_have_attribute("aria-checked", "false", timeout=5000)
+
+        return name, {
+            "initial_enabled": initial_enabled,
+            "disable_verified": True,
+            "enable_verified": True,
+            "restriction_options": rc_options,
+            "conditional_controls": conditional_controls_verified,
+        }
+
+    def configure_outgoing_call_allow_contacts_only(
+        self,
+        name: str | None = None,
+        rule_text: str = "Allow calls only from contacts",
+    ) -> tuple[str, str]:
+        """
+        Open target Security component (without deleting it), expand `Call and Message Screening` ->
+        `Screen Outgoing Calls`, enable `Screen Outgoing Calls`, select `'Allow calls only from contacts'`
+        under `Outgoing Call Restrictions`, click Update, reopen, and verify persistence so user can
+        manually verify automatic rejection of non-contact outgoing calls on the device.
+        """
+        name = self._open_security_component(name)
+        self.call_screening_section.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_section, "Call and Message Screening section")
+        if not self.call_screening_outgoing_section.is_visible():
+            self.click(self.call_screening_section_header, "Call and Message Screening header")
+
+        self.call_screening_outgoing_section.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_outgoing_section, "Screen Outgoing Calls section")
+        if not self.call_screening_outgoing_switch.is_visible():
+            self.click(self.call_screening_outgoing_section_header, "Screen Outgoing Calls header")
+
+        self.call_screening_outgoing_switch.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_outgoing_switch, "Screen Outgoing Calls switch")
+        self.toggle_switch_on(self.call_screening_outgoing_switch, "Screen Outgoing Calls")
+
+        self.call_screening_outgoing_restriction.scroll_into_view_if_needed()
+        self.expect_visible(self.call_screening_outgoing_restriction, "Outgoing Call Restrictions field")
+
+        # If Update stays disabled when already on the target rule, briefly pick an alternate option first
+        if not self.update_button.is_enabled():
+            opts = self._get_dropdown_options(self.call_screening_outgoing_restriction, "Outgoing Call Restrictions")
+            alt = next((o for o in opts if o != rule_text), None)
+            if alt:
+                self._select_custom_dropdown_option(
+                    self.call_screening_outgoing_restriction, "Outgoing Call Restrictions", alt
+                )
+
+        selected_rule = self._select_custom_dropdown_option(
+            self.call_screening_outgoing_restriction, "Outgoing Call Restrictions", rule_text
+        )
+        self.screenshot("call_screening_outgoing_allow_contacts_configured")
+        self._save_and_reopen_security_component(
+            name, "Outgoing Call Screening Contacts Only", verify_safeguard=False
+        )
+
+        self.call_screening_section.scroll_into_view_if_needed()
+        if not self.call_screening_outgoing_switch.is_visible():
+            if not self.call_screening_outgoing_section.is_visible():
+                self.click(self.call_screening_section_header, "Call and Message Screening header")
+            if not self.call_screening_outgoing_switch.is_visible():
+                self.click(self.call_screening_outgoing_section_header, "Screen Outgoing Calls header")
+
+        expect(self.call_screening_outgoing_switch.locator("[role='switch']")).to_have_attribute(
+            "aria-checked", "true", timeout=5000
+        )
+        expect(self.call_screening_outgoing_restriction.locator("span[class*='_selectedLabel_']").first).to_have_text(
+            selected_rule, timeout=5000
+        )
+        self.screenshot("call_screening_outgoing_allow_contacts_persisted")
+        log.info("Configured and saved Outgoing Call Restrictions='%s' on '%s'.", selected_rule, name)
+        return name, selected_rule
 
     # def disable_usb_connection_settings(self) -> None:
     #     self.expect_visible(self.usb_connection_settings, "USB Connection Settings")

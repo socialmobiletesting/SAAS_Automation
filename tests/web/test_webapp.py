@@ -932,6 +932,80 @@ def test_call_screening_default_incoming_restriction_web(logged_in_page):
                 )
 
 
+@allure.feature("Call Screening")
+@allure.story("TC-75: Verify Screen Outgoing Calls enable/disable and Outgoing Call Restrictions options accessible via web")
+@pytest.mark.web
+def test_call_screening_outgoing_calls_tc75_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components and open the target
+               Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME` / newest Security row;
+               do NOT delete it).
+            3. Expand `Call and Message Screening` -> `Screen Outgoing Calls`.
+            4. Verify toggling `Screen Outgoing Calls` OFF hides `Outgoing Call Restrictions` and
+               toggling ON reveals it.
+            5. Open `Outgoing Call Restrictions` and verify every rule option (`Allow calls only from
+               contacts`, `Block call list`, `Allow call list`, plus conditional `Upload Outgoing Call List*`,
+               `Select Files`, `Download sample template`) is accessible.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+
+        with allure.step("Verify Screen Outgoing Calls enable/disable and Outgoing Call Restrictions options"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, details = components_page.verify_outgoing_calls_toggle_and_options(
+                        name=target_component
+                )
+                print(
+                        f"Call Screening Outgoing Calls verified on {comp_name!r}: "
+                        f"disable_verified={details['disable_verified']}, "
+                        f"enable_verified={details['enable_verified']}, "
+                        f"restriction_options={details['restriction_options']}, "
+                        f"conditional_controls={details['conditional_controls']}"
+                )
+
+
+@allure.feature("Call Screening")
+@allure.story("Select Allow calls only from contacts under Screen Outgoing Calls and save via web")
+@pytest.mark.web
+def test_call_screening_outgoing_allow_contacts_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components and open the target
+               Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME` / newest Security row;
+               do NOT delete it).
+            3. Expand `Call and Message Screening` -> `Screen Outgoing Calls`, enable
+               `Screen Outgoing Calls`, select `Allow calls only from contacts` under
+               `Outgoing Call Restrictions`, click Update, and verify persistence on reopen.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+
+        with allure.step("Configure Screen Outgoing Calls -> Allow calls only from contacts and save"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, saved_rule = components_page.configure_outgoing_call_allow_contacts_only(
+                        name=target_component
+                )
+                print(
+                        f"Outgoing Call Restrictions saved on {comp_name!r}: "
+                        f"Screen Outgoing Calls=ON, rule={saved_rule!r}."
+                )
+
+
 
 
 

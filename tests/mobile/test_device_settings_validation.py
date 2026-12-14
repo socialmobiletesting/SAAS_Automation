@@ -744,3 +744,99 @@ def test_stealth_mode_settings_viewable_tc66_on_device(scout_page):
     with allure.step("Open Stealth Mode -> Settings and verify all Settings options are viewable"):
         result = scout_page.verify_stealth_mode_settings_viewable()
         print(f"Stealth Mode Settings options viewable on device: {result}")
+
+
+@allure.feature("Call Screening")
+@allure.story("TC-71: Enable Incoming Calls and verify Incoming Calls Setting menu options are accessible on device")
+@pytest.mark.mobile
+def test_call_screening_incoming_setting_tc71_on_device(scout_page):
+    """
+    Test Steps:
+        1. Launch Sonim SCOUT -> Utilities -> Call Screening (`new UiSelector().text("Call Screening")`).
+        2. Enable Incoming Calls (`com.sonim.scout.callscreening:id/setting_sw` instance 0).
+        3. Tap `Incoming Calls`, verify `Incoming Calls Setting` and `Voicemail Settings` appear
+           (without entering `Voicemail Settings`), then open `Incoming Calls Setting`
+           (`com.sonim.scout.callscreening:id/title_list` instance 0).
+        4. Verify all options (`Allow calls only from contacts`, `Block call list`, `Allow call list`)
+           are visible and accessible, then return cleanly.
+    """
+    with allure.step("Open Call Screening, enable Incoming Calls, and verify Incoming Calls Setting options"):
+        result = scout_page.verify_call_screening_incoming_setting_accessible_tc71()
+        print(f"Call Screening TC-71 Incoming Calls Setting verified on device: {result}")
+
+
+@allure.feature("Call Screening")
+@allure.story("Select each of the three Incoming Call restriction rules on device and return cleanly")
+@pytest.mark.mobile
+def test_call_screening_select_all_incoming_rules_on_device(scout_page):
+    """
+    Test Steps:
+        1. Launch Sonim SCOUT -> Utilities -> Call Screening (`new UiSelector().text("Call Screening")`).
+        2. Ensure Incoming Calls switch (`com.sonim.scout.callscreening:id/setting_sw` instance 0) is enabled.
+        3. Tap `Incoming Calls`, verify `Incoming Calls Setting` and `Voicemail Settings` appear
+           (without entering `Voicemail Settings`), and open `Incoming Calls Setting`
+           (`com.sonim.scout.callscreening:id/title_list` instance 0).
+        4. Under `Please select a rule`, verify and set all 3 options one by one
+           (`Allow calls only from contacts`, `Block call list`, `Allow call list`), confirming each
+           selection takes effect when reopened, then restore the initial rule and navigate back cleanly.
+    """
+    with allure.step("Select and verify all three Incoming Call restriction rules on device"):
+        result = scout_page.verify_and_select_all_incoming_call_rules_on_device()
+        print(f"Call Screening Incoming Call rules selectable on device: {result}")
+
+
+@allure.feature("Call Screening")
+@allure.story("TC-73: Verify Allow calls only from contacts is selected by default under Incoming Calls Setting")
+@pytest.mark.mobile
+def test_call_screening_default_incoming_rule_tc73_on_device(scout_page):
+    """
+    Test Steps:
+        1. Launch Sonim SCOUT -> Utilities -> Call Screening (`new UiSelector().text("Call Screening")`).
+        2. Enable Incoming Calls (`com.sonim.scout.callscreening:id/setting_sw` instance 0).
+        3. Tap `Incoming Calls` and open `Incoming Calls Setting`
+           (`com.sonim.scout.callscreening:id/title_list` instance 0).
+        4. Verify all three options are present and confirm `Allow calls only from contacts`
+           is selected (`checked=true`) by default, then navigate back cleanly.
+    """
+    with allure.step("Verify Allow calls only from contacts is selected by default on device"):
+        result = scout_page.verify_call_screening_default_incoming_rule_tc73()
+        print(f"Call Screening TC-73 default Incoming Call rule verified on device: {result}")
+
+
+@allure.feature("Call Screening")
+@allure.story("TC-75: Enable/disable Outgoing Calls and verify Outgoing Calls Setting options on device")
+@pytest.mark.mobile
+def test_call_screening_outgoing_calls_tc75_on_device(scout_page):
+    """
+    Test Steps:
+        1. Launch Sonim SCOUT -> Utilities -> Call Screening.
+        2. Enable `Outgoing Calls` (`com.sonim.scout.callscreening:id/setting_sw` instance 1),
+           handling first-time PermissionController role selection (2nd radio option, skipping
+           `dont_ask_again`) if shown.
+        3. Tap `Outgoing Calls`, open `Outgoing Calls Setting` (`title_list` instance 0), verify
+           all rule options (`Allow calls only to contacts`, `Block call list`, `Allow call list`)
+           are available, and return cleanly.
+        4. Toggle `Outgoing Calls` OFF and confirm disabled (`checked=false`), then restore ON if
+           initially enabled.
+    """
+    with allure.step("Enable/disable Outgoing Calls and verify Outgoing Calls Setting options on device"):
+        result = scout_page.verify_call_screening_outgoing_calls_tc75()
+        print(f"Call Screening TC-75 Outgoing Calls verified on device: {result}")
+
+
+@allure.feature("Call Screening")
+@allure.story("TC-74: Configure Incoming Calls with Allow calls only from contacts (rb_rule1) on device")
+@pytest.mark.mobile
+def test_call_screening_incoming_allow_contacts_tc74_on_device(scout_page):
+    """
+    Test Steps:
+        1. Launch Sonim SCOUT -> Utilities -> Call Screening (`new UiSelector().text("Call Screening")`).
+        2. Confirm `Incoming Calls` (`com.sonim.scout.callscreening:id/setting_sw` instance 0) state;
+           if disabled, enable it and confirm it is enabled.
+        3. Tap `Incoming Calls` and open `Incoming Calls Setting` (`title_list` instance 0).
+        4. Locate `com.sonim.scout.callscreening:id/rb_rule1` (`Allow calls only from contacts`),
+           set it, verify it is selected, and return to the device Home screen.
+    """
+    with allure.step("Enable Incoming Calls, set rb_rule1 (Allow calls only from contacts), and return Home"):
+        result = scout_page.configure_incoming_call_allow_contacts_tc74()
+        print(f"Call Screening TC-74 Incoming Calls configured on device: {result}")
