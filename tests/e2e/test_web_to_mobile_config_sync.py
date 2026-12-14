@@ -339,6 +339,146 @@ def test_kiosk_whitelisted_apps_e2e(logged_in_page, request) -> None:
                 )
 
 
+def _run_contact_transfer_web_upload(logged_in_page) -> tuple[str, str]:
+        """Verify Contact Transfer options on General component and upload/select `CONTACT_TRANSFER_FILE`."""
+        target_component = (
+                os.getenv("GENERAL_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.general_component_name
+                or None
+        )
+        contact_file = (
+                os.getenv("CONTACT_TRANSFER_FILE", "").strip()
+                or settings.test_data.contact_transfer_file
+                or None
+        )
+        navigate_to_feature_phone_devices(logged_in_page)
+        SidebarMenu(logged_in_page).open_policy_components()
+        components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+        comp_name, selected_file = components_page.verify_and_upload_contact_transfer_file(
+                name=target_component,
+                file_or_path=contact_file,
+        )
+        allure.attach(
+                f"Component: {comp_name}\nSelected/Uploaded File: {selected_file}",
+                name="Web Contact Transfer Verification",
+                attachment_type=allure.attachment_type.TEXT,
+        )
+        return comp_name, selected_file
+
+
+@allure.feature("Contact Transfer")
+@allure.story("E2E: Verify all Contact Transfer options are accessible on Web and on device")
+@pytest.mark.e2e
+def test_contact_transfer_all_options_accessible_e2e(logged_in_page, request) -> None:
+        """
+        E2E:
+            1. Login as Enterprise Admin (`logged_in_page`), open `GENERAL_COMPONENT_NAME`
+               (or `COMPONENT_NAME` / newest General component), verify all Contact Transfer
+               options are accessible on Web, upload/select file, Update, and verify persistence.
+            2. Connect Appium (`scout_page`), check Bluetooth status in Quick toggle (turn ON
+               if OFF via `switch_widget` instance 2 / `RelativeLayout` instance 4), open
+               Scout -> Utilities -> Contact Transfer, and verify all options (`Bluetooth`,
+               `VCF`, `MDB`, `CSV`) are accessible on the device.
+        """
+        with allure.step("1. Web: Verify Contact Transfer options accessible and upload/select file on General component"):
+                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
+
+        with allure.step("2. Device: Ensure Bluetooth is ON in Quick toggle and verify all Contact Transfer options"):
+                scout_page = request.getfixturevalue("scout_page")
+                bt_status = scout_page.ensure_bluetooth_enabled_via_quick_toggle()
+                scout_page.open_contact_transfer()
+                accessible = scout_page.verify_contact_transfer_options_accessible()
+                allure.attach(
+                        f"Bluetooth Quick toggle: {bt_status}\nAccessible options: {accessible}",
+                        name="Device Contact Transfer Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E Contact Transfer verified: component={comp_name!r}, file={selected_file!r}, "
+                        f"bluetooth={bt_status}, device_options={accessible}"
+                )
+
+
+def _attach_and_log_contact_transfer_result(
+        comp_name: str,
+        selected_file: str,
+        result: dict,
+        label: str,
+        attach_name: str,
+) -> None:
+        """Attach Contact Transfer device verification summary to Allure and log it."""
+        notif = result["notification"]
+        summary_text = notif["big_text"] or notif["text"]
+        allure.attach(
+                f"saw_progress={result['saw_progress']}\nicon={notif['icon']}\n"
+                f"title={notif['title']!r}\nsummary={summary_text!r}",
+                name=attach_name,
+                attachment_type=allure.attachment_type.TEXT,
+        )
+        print(
+                f"{label}: component={comp_name!r}, file={selected_file!r}, "
+                f"saw_progress={result['saw_progress']}, title={notif['title']!r}, "
+                f"summary={summary_text!r}"
+        )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("E2E: Upload Contact Transfer file on Web, import contacts on device, and verify notification icon/summary")
+@pytest.mark.e2e
+def test_contact_transfer_notification_icon_and_summary_e2e(logged_in_page, request) -> None:
+        """
+        E2E:
+            1. Login as Enterprise Admin (`logged_in_page`), verify Contact Transfer options on
+               `GENERAL_COMPONENT_NAME` (`Auto-test1`), upload/select `CONTACT_TRANSFER_FILE`,
+               click Update, and verify persistence on Web.
+            2. Connect Appium (`scout_page`), run Contact Transfer MDB import, verify transferring
+               notification icon & summary notification, return Home, open `My Notifications`,
+               and verify `'Completed contact import'` is displayed.
+        """
+        with allure.step("1. Web: Verify Contact Transfer options and upload/select file on General component"):
+                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
+
+        with allure.step("2. Device: Import contacts and verify notification bar icon & summary in My Notifications"):
+                scout_page = request.getfixturevalue("scout_page")
+                result = scout_page.verify_contact_transfer_notification_icon_and_summary()
+                _attach_and_log_contact_transfer_result(
+                        comp_name,
+                        selected_file,
+                        result,
+                        label="E2E Contact Transfer notification verified",
+                        attach_name="Device Contact Transfer Notification Verification",
+                )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("E2E: Upload Contact Transfer file on Web, import contacts on device, and verify summary in History screen")
+@pytest.mark.e2e
+def test_contact_transfer_summary_displayed_in_history_e2e(logged_in_page, request) -> None:
+        """
+        E2E:
+            1. Login as Enterprise Admin (`logged_in_page`), verify Contact Transfer options on
+               `GENERAL_COMPONENT_NAME` (`Auto-test1`), upload/select `CONTACT_TRANSFER_FILE`,
+               click Update, and verify persistence on Web.
+            2. Connect Appium (`scout_page`), run Contact Transfer MDB import, wait for completion,
+               and verify the transferred contacts summary is displayed in the History screen
+               (`container`, `importedlayout`, `done_bar`).
+        """
+        with allure.step("1. Web: Verify Contact Transfer options and upload/select file on General component"):
+                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
+
+        with allure.step("2. Device: Import contacts and verify summary displayed in History screen"):
+                scout_page = request.getfixturevalue("scout_page")
+                result = scout_page.verify_contact_transfer_history_screen()
+                _attach_and_log_contact_transfer_result(
+                        comp_name,
+                        selected_file,
+                        result,
+                        label="E2E Contact Transfer History summary verified",
+                        attach_name="Device Contact Transfer History Verification",
+                )
+
+
 
 
 

@@ -279,14 +279,20 @@ def test_kiosk_supports_device_language(scout_page):
 def test_contact_transfer_all_options_accessible(scout_page):
     """
     Test Steps:
-        1.Open Scout application.
-        2.Navigate to Utilities tab.
-        3.Select Contact Transfer.
-        4.Verify all options are accessible.
+        1.Verify Bluetooth status in Quick toggle (`android:id/switch_widget` instance 2 /
+          `RelativeLayout` instance 4) and turn it ON if OFF.
+        2.Open Scout application.
+        3.Navigate to Utilities tab.
+        4.Select Contact Transfer.
+        5.Verify all options are accessible.
 
     Expected Results:
-           1.All options in Contact Transfer should be accessible.
+           1.Bluetooth is verified/enabled if OFF, and all options in Contact Transfer are accessible.
     """
+    with allure.step("Verify Bluetooth status in Quick toggle and turn ON if OFF"):
+        bt_status = scout_page.ensure_bluetooth_enabled_via_quick_toggle()
+        print(f"Bluetooth Quick toggle status: {bt_status}")
+
     with allure.step("Open Contact Transfer from Scout Utilities tab"):
         scout_page.open_contact_transfer()
 
@@ -312,8 +318,8 @@ def test_contact_transfer_notification_icon_and_summary(scout_page):
             2.After transfer completion, a summary notification should be displayed.
 
     """
-    with allure.step("Monitor Contact Transfer notification bar icon and post-transfer summary"):
-        result = scout_page.verify_contact_transfer_notifications()
+    with allure.step("Import MDB contacts, check notification bar icon/summary, then verify My Notifications on Home"):
+        result = scout_page.verify_contact_transfer_notification_icon_and_summary()
         notif = result["notification"]
         print(
             f"saw_progress={result['saw_progress']}, icon={notif['icon']}, "

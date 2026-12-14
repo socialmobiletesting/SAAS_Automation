@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 
 from appium.webdriver.common.appiumby import AppiumBy
 from selenium.common.exceptions import TimeoutException
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
 from config import settings
 from mobile.pages.mobile_base_page import MobileBasePage
 from utils.logger import get_logger
@@ -56,7 +58,16 @@ class ScoutPage(MobileBasePage):
         self.settings_bluetooth_switch_bar = 'new UiSelector().resourceId("com.android.settings:id/switch_bar")'
         self.settings_wifi_switch_widget = 'new UiSelector().resourceId("android:id/switch_widget")'
         self.launcher_package = 'new UiSelector().packageName("com.sonim.launcher")'
+        self.launcher_left_direction_icon = (
+            'new UiSelector().resourceId("com.sonim.launcher:id/left_direction_icon")'
+        )
+        self.quick_toggle_title = 'new UiSelector().text("Quick toggle")'
+        self.quick_toggle_bluetooth_label = 'new UiSelector().text("Bluetooth")'
+        self.quick_toggle_bluetooth_row = 'new UiSelector().className("android.widget.RelativeLayout").instance(4)'
+        self.quick_toggle_bluetooth_switch = 'new UiSelector().resourceId("android:id/switch_widget").instance(2)'
         self.my_notifications_title = 'new UiSelector().text("My Notifications")'
+        self.my_notifications_softkey_xpath = '//*[@text="Notification"]'
+        self.contact_transfer_completed_notification = 'new UiSelector().text("Completed contact import")'
         self.usb_transfer_files_option = (
             'new UiSelector().textMatches("(?is).*(file transfer|transfer files|mtp).*")'
         )
@@ -786,13 +797,34 @@ class ScoutPage(MobileBasePage):
         self.tap_uiautomator(self.settings_wifi_switch_widget, "Wi-Fi switch")
         self._assert_safeguard_pin_prompted("trying to change Wi-Fi status")
 
-    def verify_usb_option_prompts_safeguard_pin(self) -> None:
-        """Verify SafeGuard + USB Restriction ON, open My Notifications -> USB -> Use USB to, assert PIN."""
-        self.assert_safeguard_feature_enabled("USB Restriction")
+    def _open_my_notifications_from_home(self) -> None:
+        """Navigate to Homescreen and open `My Notifications` via `soft_right` (362) or the `Notification` softkey."""
         self.adb.press_key("home")
         self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.launcher_package, "Homescreen")
         self.adb.press_key("soft_right")
+
+        self.driver.implicitly_wait(1.5)
+        try:
+            opened = self.is_element_present(self.my_notifications_title)
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+        if not opened:
+            self.driver.update_settings({"enableMultiWindows": True})
+            try:
+                notif_btn = WebDriverWait(self.driver, 5).until(
+                    EC.element_to_be_clickable((AppiumBy.XPATH, self.my_notifications_softkey_xpath))
+                )
+                notif_btn.click()
+            finally:
+                self.driver.update_settings({"enableMultiWindows": False})
+
         self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.my_notifications_title, "My Notifications")
+
+    def verify_usb_option_prompts_safeguard_pin(self) -> None:
+        """Verify SafeGuard + USB Restriction ON, open My Notifications -> USB -> Use USB to, assert PIN."""
+        self.assert_safeguard_feature_enabled("USB Restriction")
+        self._open_my_notifications_from_home()
 
         usb_row_xpath = (
             "//android.widget.ListView[@resource-id='com.android.systemui:id/notifyList']"
@@ -1091,6 +1123,58 @@ class ScoutPage(MobileBasePage):
 
 
 
+    def ensure_bluetooth_enabled_via_quick_toggle(self) -> dict[str, bool]:
+        """Verify Bluetooth in Quick toggle (`RelativeLayout.instance(4)` / `switch_widget.instance(2)`) and turn ON if OFF."""
+        self.adb.press_key("home")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.launcher_package, "Homescreen")
+
+        self.driver.implicitly_wait(1.0)
+        try:
+            on_quick_toggle = self.is_element_present(self.quick_toggle_title)
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+        if not on_quick_toggle:
+            if self.is_element_present(self.launcher_left_direction_icon):
+                self.tap_uiautomator(self.launcher_left_direction_icon, "Quick toggle shortcut")
+            else:
+                self.adb.press_key("dpad_left")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_title, "Quick toggle screen")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_bluetooth_label, "Quick toggle Bluetooth label")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_bluetooth_row, "Quick toggle Bluetooth row")
+
+        sw = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_bluetooth_switch, "Quick toggle Bluetooth switch"
+        )
+        ui_checked = sw.get_attribute("checked") == "true"
+        sys_enabled = self.adb.is_bluetooth_enabled()
+        was_enabled = ui_checked and sys_enabled
+        log.info(f"Bluetooth initial status in Quick toggle: ui_checked={ui_checked}, sys_enabled={sys_enabled}")
+
+        if not was_enabled:
+            if not ui_checked:
+                sw.click()
+            else:
+                self.tap_uiautomator(self.quick_toggle_bluetooth_row, "Quick toggle Bluetooth row")
+
+            deadline = time.monotonic() + 8.0
+            enabled_now = False
+            while time.monotonic() < deadline:
+                sw = self.wait_visible(
+                    AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_bluetooth_switch, "Quick toggle Bluetooth switch"
+                )
+                if sw.get_attribute("checked") == "true" and self.adb.is_bluetooth_enabled():
+                    enabled_now = True
+                    break
+                time.sleep(0.5)
+            assert enabled_now, "Failed to turn ON Bluetooth via Quick toggle switch (switch_widget instance 2)."
+            log.info("Bluetooth was OFF — turned ON via Quick toggle switch.")
+        else:
+            log.info("Bluetooth is already ON in Quick toggle.")
+
+        self.screenshot("quick_toggle_bluetooth_enabled")
+        return {"was_enabled": was_enabled, "enabled": True}
+
     def open_contact_transfer(self) -> None:
         """Open Contact Transfer fresh from Scout -> Utilities and wait for it to load."""
         self.adb.force_stop("com.android.documentsui")
@@ -1243,9 +1327,39 @@ class ScoutPage(MobileBasePage):
         )
         return {"saw_progress": transferring_notif is not None, "notification": summary_notif}
 
-    def verify_contact_transfer_history_screen(self) -> dict:
-        """Wait for contact transfer completion, then verify History summary screen elements."""
-        result = self.verify_contact_transfer_notifications()
+    def verify_contact_transfer_notification_icon_and_summary(
+        self,
+        filename: str = "ECSDatabase (2).mdb",
+    ) -> dict:
+        """Import MDB contacts (`ECSDatabase (2).mdb`), return Home, open Notifications (soft_right 362), and verify `'Completed contact import'`."""
+        result = self.import_contact_transfer_mdb_file(filename)
+        self._open_my_notifications_from_home()
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.contact_transfer_completed_notification,
+            "Completed contact import notification",
+        )
+        self.screenshot("contact_transfer_completed_notification")
+        log.info("Verified 'Completed contact import' notification in My Notifications.")
+        return result
+
+    def verify_contact_transfer_history_screen(
+        self,
+        filename: str = "ECSDatabase (2).mdb",
+    ) -> dict:
+        """Import MDB contacts (`ECSDatabase (2).mdb`) and verify the post-transfer History/Summary screen elements."""
+        result = self.import_contact_transfer_mdb_file(filename)
+
+        self.driver.implicitly_wait(2.0)
+        try:
+            in_contact_transfer = self.is_element_present(self.contact_transfer_history_elements["container"])
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+        if not in_contact_transfer:
+            # Bring existing Contact Transfer History task to front if backgrounded during import
+            self.adb.run("shell", "am", "start", "-n", "com.sonim.scout.contact/.view.ContactActivity")
+
         self.wait_visible(
             AppiumBy.ANDROID_UIAUTOMATOR,
             self.contact_transfer_history_elements["container"],
@@ -1257,6 +1371,7 @@ class ScoutPage(MobileBasePage):
             if not self.is_element_present(selector)
         ]
         assert not missing, f"Contact Transfer History screen missing expected elements: {missing}"
+        self.screenshot("contact_transfer_history_summary")
         log.info("Contact Transfer History summary screen verified.")
         return result
 
