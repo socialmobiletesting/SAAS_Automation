@@ -141,6 +141,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "Safe Guard: Restrict Phone app (org.codeaurora.dialer) in Applications and enable Safe Guard PIN for Emergency Call test via Web"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:POLICY_NAME="dev"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:SAFEGUARD_DEFAULT_PIN="1234"; $env:SAFEGUARD_PIN_TIMEOUT="0"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/web/test_webapp.py::test_safeguard_emergency_call_restriction_web -q -s
 
+"Safe Guard: Open Policy -> Applications -> Edit Component, set Page Size 200, and verify KIOSK_WHITELISTED_APPS (NEXA SCOUT, Settings) are listed via Web"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/web/test_webapp.py::test_safeguard_applications_listed_web -q -s
+
 
 --- Stealth Mode (Web) ---
 
@@ -218,6 +221,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 
 "E2E Safe Guard (TC 30): Create temporary Security component & verify all Safe Guard options on Web, clean up component, and verify all 7 SafeGuard menu options on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_safeguard_all_options_e2e -q -s
+
+"E2E Safe Guard Applications: Verify KIOSK_WHITELISTED_APPS (NEXA SCOUT, Settings) on Web Policy Applications (Page Size 200) and on Device Launcher + SafeGuard"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_safeguard_applications_listed_e2e -q -s
 
 
                             -----------Mobile (Device) tests----------

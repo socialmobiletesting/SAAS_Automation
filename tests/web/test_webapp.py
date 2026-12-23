@@ -12,6 +12,7 @@ from flows.web_flows import (
     create_policy_and_assign_security_component,
     navigate_devices_dashboard_search_serial_number,
     navigate_to_feature_phone_devices,
+    open_policy_applications_for_edit,
 )
 from pages.components.sidebar_menu import SidebarMenu
 from pages.policies_page import PoliciesPage
@@ -687,6 +688,45 @@ def test_safeguard_emergency_call_restriction_web(logged_in_page):
                         f"{app_comp_name!r}, applied Safe Guard on Security component {comp_name!r} "
                         f"(PIN={pin!r}, Timeout={pin_timeout}s, Restrictions={len(enabled)}), "
                         f"and verified on policy {target_policy!r}."
+                )
+
+
+@allure.feature("Safe Guard")
+@allure.story("Open Policy -> Applications -> Edit Component, set Page Size 200, and verify KIOSK_WHITELISTED_APPS are listed")
+@pytest.mark.web
+def test_safeguard_applications_listed_web(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policies, open target policy
+               (`POLICY_NAME`, default 'dev') -> `Applications` tab -> click `Edit Component`
+               (or open `APP_COMPONENT_NAME` in Policy Components if specified).
+            3. Expand `Applications (` (`+`), set table Page Size to `200`, and verify
+               `KIOSK_WHITELISTED_APPS` (`NEXA SCOUT,Settings` by default) are listed.
+        """
+        target_policy = os.getenv("POLICY_NAME", "").strip() or "dev"
+        app_component = os.getenv("APP_COMPONENT_NAME", "").strip() or None
+        raw_apps = os.getenv("KIOSK_WHITELISTED_APPS", "").strip()
+        expected_apps = (
+                [item.strip() for item in raw_apps.split(",") if item.strip()]
+                if raw_apps
+                else list(settings.test_data.kiosk_whitelisted_apps)
+        )
+
+        with allure.step(f"Open policy '{target_policy}' Applications component, set Page Size 200, and verify {expected_apps}"):
+                components_page = open_policy_applications_for_edit(
+                        logged_in_page,
+                        policy_name=target_policy,
+                        app_component=app_component,
+                )
+
+                comp_name, matched, total_rows = components_page.verify_applications_listed_with_page_size(
+                        expected_apps=expected_apps,
+                        page_size="200",
+                )
+                print(
+                        f"Policy '{target_policy}' -> Applications component {comp_name!r} (rows={total_rows}): "
+                        f"verified {list(matched.keys())} listed -> {matched}."
                 )
 
 

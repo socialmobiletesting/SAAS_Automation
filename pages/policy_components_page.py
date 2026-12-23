@@ -1091,6 +1091,65 @@ class PolicyComponentsPage(BasePage):
         self.screenshot("app_safeguard_persisted")
         return comp_name
 
+    def verify_applications_listed_with_page_size(
+        self,
+        expected_apps: list[str] | None = None,
+        page_size: str = "200",
+    ) -> tuple[str, dict[str, str], int]:
+        """Expand Applications accordion, set Page Size to `page_size` (200), and verify `expected_apps` appear."""
+        targets = expected_apps or ["NEXA SCOUT", "Settings"]
+        comp_name = self.page.locator("h1").first.inner_text().strip()
+        if not self.applications_table_wrapper.is_visible():
+            self.expect_visible(self.applications_accordion_header, "Applications accordion header")
+            self.click(self.applications_accordion_header, "Applications accordion header")
+            self.expect_visible(self.applications_table_wrapper, "Applications table")
+
+        page_size_trigger = self.applications_table_wrapper.locator(
+            "div[class*='_columnsSelectAndPagination_'] span[class*='_selectedLabel_']"
+        ).first
+        self.expect_visible(page_size_trigger, "Applications table Page Size dropdown")
+        if page_size_trigger.is_visible():
+            self.click(page_size_trigger, f"Applications Page Size dropdown (set {page_size})")
+            option = self.page.locator(
+                f"//span[normalize-space()='{page_size}'] | //div[normalize-space()='{page_size}']"
+            ).last
+            option.wait_for(state="visible", timeout=5000)
+            self.click(option, f"Applications Page Size '{page_size}'")
+            self.page.wait_for_timeout(800)
+
+        rows = self.applications_table_wrapper.locator("table tbody tr")
+        row_count = rows.count()
+        assert row_count > 0, f"No application rows rendered in '{comp_name}' Applications table."
+        row_texts = [" ".join(rows.nth(i).inner_text().split()) for i in range(row_count)]
+        self.screenshot("safeguard_applications_page_size_200")
+
+        alias_map = {
+            "nexa scout": ("nexa scout", "sonim scout", "com.sonim.scout"),
+            "settings": ("settings", "com.android.settings"),
+        }
+        matched: dict[str, str] = {}
+        missing: list[str] = []
+        for app in targets:
+            candidates = alias_map.get(app.strip().casefold(), (app.strip().casefold(),))
+            hit = next(
+                (
+                    text
+                    for text in row_texts
+                    if any(re.search(rf"(?<![\w.]){re.escape(cand)}(?![\w.])", text.casefold()) for cand in candidates)
+                ),
+                None,
+            )
+            if hit:
+                matched[app] = hit
+            else:
+                missing.append(app)
+
+        assert not missing, (
+            f"{missing} not found in Applications table of '{comp_name}' "
+            f"(page_size={page_size}, rows={row_count}, available={row_texts})"
+        )
+        return comp_name, matched, row_count
+
     def configure_and_update_stealth_mode(
         self,
         name: str | None = None,

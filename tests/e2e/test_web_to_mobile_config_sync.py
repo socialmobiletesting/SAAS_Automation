@@ -21,7 +21,7 @@ import pytest
 
 from config import settings
 from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled, enable_developer_options_via_build_number_taps
-from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component, navigate_devices_dashboard_search_serial_number
+from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component, navigate_devices_dashboard_search_serial_number, open_policy_applications_for_edit
 from pages.components.sidebar_menu import SidebarMenu
 from pages.policies_page import PoliciesPage
 from pages.policy_components_page import PolicyComponentsPage
@@ -745,6 +745,65 @@ def test_safeguard_all_options_e2e(logged_in_page, request) -> None:
                 print(
                         f"E2E SafeGuard (TC-30) verified: web_options={len(verified_web_options)}, "
                         f"device_options={displayed_device_options}"
+                )
+
+
+@allure.feature("SafeGuard")
+@allure.story("E2E: Verify KIOSK_WHITELISTED_APPS (NEXA SCOUT, Settings) on Web Policy Applications (Page Size 200) and on Device Launcher + SafeGuard")
+@pytest.mark.e2e
+def test_safeguard_applications_listed_e2e(logged_in_page, request) -> None:
+        """
+        E2E:
+            1. Web: Login (`logged_in_page`), open `POLICY_NAME` (default `dev`) -> `Applications` ->
+               `Edit Component`, expand `Applications (`, set Page Size to `200`, and verify
+               `KIOSK_WHITELISTED_APPS` (`NEXA SCOUT,Settings`) are listed.
+            2. Device: Connect Appium (`scout_page`), collect Launcher Menu & `Applications` folder
+               plus `SafeGuard -> Applications` (activation ON + default PIN `1234`), and confirm the
+               same apps exist on both sides.
+        """
+        target_policy = os.getenv("POLICY_NAME", "").strip() or "dev"
+        app_component = os.getenv("APP_COMPONENT_NAME", "").strip() or None
+        pin = (
+                os.getenv("SAFEGUARD_PIN", "").strip()
+                or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+                or "1234"
+        )
+        raw_apps = os.getenv("KIOSK_WHITELISTED_APPS", "").strip()
+        expected_apps = (
+                [item.strip() for item in raw_apps.split(",") if item.strip()]
+                if raw_apps
+                else list(settings.test_data.kiosk_whitelisted_apps)
+        )
+
+        with allure.step(f"1. Web: Verify {expected_apps} in Policy '{target_policy}' Applications component (Page Size 200)"):
+                components_page = open_policy_applications_for_edit(
+                        logged_in_page,
+                        policy_name=target_policy,
+                        app_component=app_component,
+                )
+
+                comp_name, matched, total_rows = components_page.verify_applications_listed_with_page_size(
+                        expected_apps=expected_apps,
+                        page_size="200",
+                )
+                allure.attach(
+                        f"Policy: {target_policy}\nComponent: {comp_name}\nRows: {total_rows}\nMatched: {matched}",
+                        name="Web SafeGuard Applications Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        with allure.step(f"2. Device: Verify {expected_apps} exist in both Launcher and SafeGuard Applications"):
+                scout_page = request.getfixturevalue("scout_page")
+                dev_result = scout_page.verify_launcher_apps_match_safeguard(pin=pin, required_apps=expected_apps)
+                allure.attach(
+                        f"Matched: {dev_result['matched_apps']}\nLauncher count: {len(dev_result['launcher_apps'])}\n"
+                        f"SafeGuard count: {len(dev_result['safeguard_apps'])}",
+                        name="Device SafeGuard Applications Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E SafeGuard Applications verified: policy={target_policy!r}, component={comp_name!r}, "
+                        f"web_rows={total_rows}, matched={dev_result['matched_apps']}"
                 )
 
 

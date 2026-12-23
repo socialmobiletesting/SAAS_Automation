@@ -103,6 +103,26 @@ def navigate_devices_dashboard_search_serial_number(page, device_serial_number: 
     return device_page
 
 
+def open_policy_applications_for_edit(
+    page,
+    policy_name: str = "dev",
+    app_component: str | None = None,
+) -> PolicyComponentsPage:
+    """Open `policy_name` -> `Applications` -> `Edit Component`, or configure `app_component` directly."""
+    navigate_to_feature_phone_devices(page)
+    sidebar = SidebarMenu(page)
+    components_page = PolicyComponentsPage(page)
+    if app_component:
+        sidebar.open_policy_components()
+        components_page.verify_loaded()
+        components_page.open_component_for_configuration(app_component)
+    else:
+        sidebar.open_policies()
+        policies_page = PoliciesPage(page).verify_loaded()
+        policies_page.open_policy_tab_edit_component(policy_name, "Applications")
+    return components_page
+
+
 
 
 
