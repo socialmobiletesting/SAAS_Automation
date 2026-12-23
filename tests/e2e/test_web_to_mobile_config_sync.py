@@ -697,6 +697,57 @@ def test_contact_transfer_csv_duplicate_review_delete_e2e(scout_page, request) -
                 )
 
 
+@allure.feature("SafeGuard")
+@allure.story("TC-30 E2E: Verify all Safe Guard options on Web Security component and all 7 SafeGuard menu options on device")
+@pytest.mark.e2e
+def test_safeguard_all_options_e2e(logged_in_page, request) -> None:
+        """
+        TC-30 E2E:
+            1. Web: Login as Enterprise Admin (`logged_in_page`), create a temporary Security component
+               (`Automation-SafeGuard-Comp-<timestamp>`), enable Safe Guard by Default, verify every
+               Safe Guard option (`PIN*`, `Application PIN Timeout`, `Allow User to Change ...`, and all 8
+               Profile restriction checkboxes) is accessible, save & verify persistence, and delete the
+               temporary component cleanly.
+            2. Device: Connect Appium (`scout_page`), launch SafeGuard via Scout Setup tab, and verify all
+               7 menu options (`Activation`, `Applications`, `Features`, `Change PIN`,
+               `Application PIN Timeout`, `Version`, `Help`) are displayed.
+        """
+        suffix = int(time.time())
+        security_component_name = f"Automation-SafeGuard-Comp-{suffix}"
+        safeguard_pin = os.getenv("SAFEGUARD_PIN", settings.test_data.kiosk_default_pin).strip() or "1234"
+
+        with allure.step("1. Web: Create Security component, verify all Safe Guard options, and clean up"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                components_page = create_and_open_security_component(logged_in_page, security_component_name)
+                try:
+                        verified_web_options = components_page.verify_safeguard_options_accessible(
+                                name=security_component_name,
+                                pin=safeguard_pin,
+                        )
+                finally:
+                        SidebarMenu(logged_in_page).open_policy_components()
+                        PolicyComponentsPage(logged_in_page).verify_loaded().delete_component(security_component_name)
+                allure.attach(
+                        f"Component: {security_component_name}\nVerified Options: {verified_web_options}",
+                        name="Web Safe Guard Options Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        with allure.step("2. Device: Launch SafeGuard via Scout and verify all 7 menu options are displayed"):
+                scout_page = request.getfixturevalue("scout_page")
+                scout_page.open_safeguard()
+                displayed_device_options = scout_page.verify_safeguard_options_displayed()
+                allure.attach(
+                        f"Displayed SafeGuard Options: {displayed_device_options}",
+                        name="Device SafeGuard Options Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E SafeGuard (TC-30) verified: web_options={len(verified_web_options)}, "
+                        f"device_options={displayed_device_options}"
+                )
+
+
 
 
 

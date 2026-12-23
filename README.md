@@ -216,6 +216,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Contact Transfer Duplicate CSV (TC 29): Review & delete CSV duplicates on device, verify History layout & Contacts from Home, sequentially upload CSV & VCF with Update on Web, and re-verify contacts on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_csv_duplicate_review_delete_e2e -q -s
 
+"E2E Safe Guard (TC 30): Create temporary Security component & verify all Safe Guard options on Web, clean up component, and verify all 7 SafeGuard menu options on device"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_safeguard_all_options_e2e -q -s
+
 
                             -----------Mobile (Device) tests----------
 
