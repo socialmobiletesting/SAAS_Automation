@@ -82,6 +82,7 @@ KEYCODES = {
     "dpad_center": 23,
     "tab": 61,
     "space": 62,
+    "soft_left": 361,
     "soft_right": 362,
 }
 

@@ -66,6 +66,14 @@ class ScoutPage(MobileBasePage):
         self.launcher_above_app_icon = (
             'new UiSelector().resourceId("com.sonim.launcher:id/above_app_icon")'
         )
+        self.launcher_icon_text = 'new UiSelector().resourceId("com.sonim.launcher:id/icon_text")'
+        self.launcher_applications_xpath = (
+            '//android.widget.TextView[@resource-id="com.sonim.launcher:id/icon_text" and @text="Applications"]'
+        )
+        self.launcher_folder_title = 'new UiSelector().resourceId("com.sonim.launcher:id/folder_title")'
+        self.safeguard_applications_title_xpath = (
+            '//android.widget.TextView[@resource-id="android:id/title" and @text="Applications"]'
+        )
         self.contacts_package = 'new UiSelector().packageName("com.android.contacts")'
         self.contacts_search_view = 'new UiSelector().resourceId("com.android.contacts:id/search_view")'
         self.contacts_name_text = 'new UiSelector().resourceId("com.android.contacts:id/cliv_name_textview")'
@@ -584,6 +592,127 @@ class ScoutPage(MobileBasePage):
             {app: f'new UiSelector().text("{app}")' for app in apps_to_check},
             label="SafeGuard Application",
         )
+
+    def _collect_scrollable_texts(
+        self,
+        by: str,
+        locator: str,
+        scroll_selector: str = "new UiSelector().scrollable(true)",
+        max_scrolls: int = 20,
+    ) -> list[str]:
+        """Scroll through a list/folder and collect unique non-empty element texts in display order."""
+        collected: list[str] = []
+        for _ in range(max_scrolls):
+            batch = [(el.text or "").strip() for el in self.driver.find_elements(by, locator)]
+            added = False
+            for name in batch:
+                if name and name not in collected:
+                    collected.append(name)
+                    added = True
+            try:
+                self.driver.find_element(
+                    AppiumBy.ANDROID_UIAUTOMATOR,
+                    f"new UiScrollable({scroll_selector}).scrollForward()",
+                )
+                time.sleep(0.4)
+            except Exception:
+                break
+            next_batch = [(el.text or "").strip() for el in self.driver.find_elements(by, locator)]
+            if all(name in collected for name in next_batch if name) and not added:
+                break
+        return collected
+
+    def collect_launcher_applications(self) -> list[str]:
+        """Open Launcher Menu & Applications folder and collect all listed app names."""
+        self.adb.press_key("home")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.launcher_package, "Homescreen")
+        self.adb.press_key("soft_left")
+
+        apps_icon = self.wait_visible(
+            AppiumBy.XPATH,
+            self.launcher_applications_xpath,
+            "Launcher Applications folder icon",
+        )
+        menu_apps = [
+            (el.text or "").strip()
+            for el in self.driver.find_elements(AppiumBy.ID, "com.sonim.launcher:id/icon_text")
+            if (el.text or "").strip() and (el.text or "").strip() != "Applications"
+        ]
+        apps_icon.click()
+
+        folder_title = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.launcher_folder_title,
+            "Launcher Applications folder title",
+        )
+        assert (folder_title.text or "").strip() == "Applications", (
+            f"Expected Launcher folder title 'Applications', got {folder_title.text!r}"
+        )
+        folder_apps = self._collect_scrollable_texts(
+            AppiumBy.ID,
+            "com.sonim.launcher:id/icon_text",
+        )
+        all_apps = list(dict.fromkeys([*menu_apps, *folder_apps]))
+        assert all_apps, "No applications found in Launcher Menu or Applications folder."
+        log.info(f"Collected {len(all_apps)} Launcher Applications: {all_apps}")
+        return all_apps
+
+    def collect_safeguard_applications(self, pin: str = "1234") -> list[str]:
+        """Open Scout -> SafeGuard, ensure Activation switch is ON, enter Applications with PIN, and collect all listed apps."""
+        self.open_safeguard()
+        self._set_safeguard_activation(True, pin)
+        self.wait_visible(
+            AppiumBy.XPATH,
+            self.safeguard_applications_title_xpath,
+            "SafeGuard Applications row",
+        ).click()
+        self._submit_safeguard_pin_if_prompted(pin)
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.safeguard_apps_list,
+            "SafeGuard Applications list",
+        )
+        apps = self._collect_scrollable_texts(
+            AppiumBy.XPATH,
+            "//android.widget.ListView//android.widget.TextView",
+            scroll_selector='new UiSelector().resourceId("com.sonim.safeguard:id/list")',
+        )
+        assert apps, "No applications listed inside SafeGuard Applications."
+        log.info(f"Collected {len(apps)} SafeGuard Applications: {apps}")
+        return apps
+
+    def verify_launcher_apps_match_safeguard(
+        self,
+        pin: str = "1234",
+        required_apps: list[str] | None = None,
+    ) -> dict[str, object]:
+        """Verify `required_apps` (default Launcher Applications folder) appear in both Launcher and SafeGuard Applications."""
+        launcher_apps = self.collect_launcher_applications()
+        safeguard_apps = self.collect_safeguard_applications(pin=pin)
+        if required_apps:
+            launcher_cf = {app.casefold() for app in launcher_apps}
+            safeguard_cf = {app.casefold() for app in safeguard_apps}
+            missing_launcher = [app for app in required_apps if app.casefold() not in launcher_cf]
+            missing_safeguard = [app for app in required_apps if app.casefold() not in safeguard_cf]
+            assert not missing_launcher and not missing_safeguard, (
+                f"Required apps {required_apps} missing — "
+                f"missing_in_launcher={missing_launcher}, missing_in_safeguard={missing_safeguard}"
+            )
+            matched = list(required_apps)
+        else:
+            safeguard_set = set(safeguard_apps)
+            missing = [app for app in launcher_apps if app not in safeguard_set]
+            assert not missing, (
+                f"{len(missing)} Launcher Applications missing in SafeGuard Applications: {missing} "
+                f"(launcher={launcher_apps}, safeguard={safeguard_apps})"
+            )
+            matched = launcher_apps
+        return {
+            "launcher_apps": launcher_apps,
+            "safeguard_apps": safeguard_apps,
+            "matched_apps": matched,
+            "matched_count": len(matched),
+        }
 
     def _set_safeguard_app_restrictions(self, app_states: dict[str, bool], pin: str = "1234") -> None:
         """Set restriction checkboxes in SafeGuard -> Applications, save, and return to SafeGuard home."""

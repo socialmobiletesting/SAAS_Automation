@@ -568,25 +568,30 @@ def test_safeguard_all_options_displayed(scout_page):
 
 
 @allure.feature("SafeGuard")
-@allure.story("Navigate to SafeGuard Applications and verify installed applications are listed")
+@allure.story("Verify KIOSK_WHITELISTED_APPS (NEXA SCOUT, Settings) exist in both Launcher and SafeGuard Applications")
 @pytest.mark.mobile
 def test_safeguard_applications_listed(scout_page):
     """
     Test Steps:
-        1. Launch the SafeGuard application.
-        2. Activate SafeGuard if needed (PIN 1234 + soft_right 362).
-        3. Navigate to Applications (PIN 1234 + soft_right 362) and observe.
-
-    Expected Results:
-        All applications along with installed applications (Settings, NEXA Scout)
-        are listed in SafeGuard Applications.
+        1. Open Launcher Menu -> `Applications` folder (`com.sonim.launcher:id/folder_title`) and
+           collect all listed applications (`com.sonim.launcher:id/icon_text`).
+        2. Launch Sonim SCOUT -> `SafeGuard`, verify Activation (`switch_widget`) is ON (turn ON if OFF),
+           open `Applications`, enter default PIN (`1234`), and collect all listed applications.
+        3. Assert `KIOSK_WHITELISTED_APPS` (`NEXA SCOUT,Settings` by default) are listed on BOTH sides.
     """
-    with allure.step("Launch SafeGuard from Scout Setup tab"):
-        scout_page.open_safeguard()
-
-    with allure.step("Activate SafeGuard, open Applications, and verify Settings & NEXA Scout are listed"):
-        listed_apps = scout_page.verify_safeguard_applications_listed(["Settings", "NEXA Scout"], pin="1234")
-        print(f"SafeGuard Applications verified: {listed_apps}")
+    pin = os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip() or "1234"
+    raw_apps = os.getenv("KIOSK_WHITELISTED_APPS", "").strip()
+    required_apps = (
+        [item.strip() for item in raw_apps.split(",") if item.strip()]
+        if raw_apps
+        else list(settings.test_data.kiosk_whitelisted_apps)
+    )
+    with allure.step(f"Verify {required_apps} exist in both Launcher Applications and SafeGuard Applications"):
+        result = scout_page.verify_launcher_apps_match_safeguard(pin=pin, required_apps=required_apps)
+        print(
+            f"SafeGuard & Launcher both contain {result['matched_apps']} "
+            f"(launcher={len(result['launcher_apps'])}, safeguard={len(result['safeguard_apps'])})"
+        )
 
 
 @allure.feature("SafeGuard")

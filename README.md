@@ -302,8 +302,8 @@ pytest tests/mobile/test_device_settings_validation.py::test_contact_transfer_md
 "Safe Guard: Verify all Safe Guard options are displayed on device"
 pytest tests/mobile/test_device_settings_validation.py::test_safeguard_all_options_displayed -q -s
 
-"Safe Guard: Verify Applications list is displayed inside Safe Guard on device"
-pytest tests/mobile/test_device_settings_validation.py::test_safeguard_applications_listed -q -s
+"Safe Guard: Verify KIOSK_WHITELISTED_APPS (NEXA SCOUT, Settings) exist in both Launcher and SafeGuard Applications on device"
+$env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; pytest tests/mobile/test_device_settings_validation.py::test_safeguard_applications_listed -q -s
 
 "Safe Guard (TC 32): Verify restricted apps do NOT prompt PIN when Safe Guard activation is OFF"
 pytest tests/mobile/test_device_settings_validation.py::test_safeguard_activation_off_no_pin_prompt -q -s
