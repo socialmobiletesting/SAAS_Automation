@@ -228,6 +228,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Safe Guard Applications: Verify KIOSK_WHITELISTED_APPS (NEXA SCOUT, Settings) on Web Policy Applications (Page Size 200) and on Device Launcher + SafeGuard"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_safeguard_applications_listed_e2e -q -s
 
+"E2E Safe Guard (TC 32): Turn OFF Safe Guard on server component, verify Settings & NEXA Scout + restricted Calculator & Settings open without PIN on device"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_safeguard_activation_off_no_pin_e2e -q -s
+
 
                             -----------Mobile (Device) tests----------
 

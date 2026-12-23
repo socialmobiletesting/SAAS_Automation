@@ -731,7 +731,7 @@ def test_safeguard_applications_listed_web(logged_in_page):
 
 
 @allure.feature("Safe Guard")
-@allure.story("Disable Safe Guard on Web Security component and verify Settings & NEXA Scout open without PIN on device")
+@allure.story("Verify Safe Guard is OFF on Web Security component (fail if ON) and Settings & NEXA Scout open without PIN on device")
 @pytest.mark.web
 def test_safeguard_off_apps_open_no_pin_web(logged_in_page, request):
         """
@@ -739,7 +739,8 @@ def test_safeguard_off_apps_open_no_pin_web(logged_in_page, request):
             1. Login as Enterprise Admin (`logged_in_page`).
             2. Navigate to Management > Feature Phone > Policy Components and open target
                Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME` / newest Security row).
-            3. Turn OFF `Enable Safe Guard by Default` if it is ON, click Update, and verify persistence.
+            3. Check `Enable Safe Guard by Default` — fail immediately if it is ON ("Safe Guard is ON
+               — please turn it OFF"); if OFF, save (`Update`) and verify persistence.
             4. Connect to the device via Appium (`scout_page`), sync Scout, and verify `Settings`
                and `NEXA Scout` (`com.sonim.scout`) open without prompting for a SafeGuard PIN.
         """
@@ -750,7 +751,7 @@ def test_safeguard_off_apps_open_no_pin_web(logged_in_page, request):
                 or None
         )
 
-        with allure.step("Turn OFF Enable Safe Guard by Default on Security component and save"):
+        with allure.step("Check Enable Safe Guard by Default is OFF on Security component and save"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
@@ -760,7 +761,7 @@ def test_safeguard_off_apps_open_no_pin_web(logged_in_page, request):
                 scout_page = request.getfixturevalue("scout_page")
                 opened = scout_page.verify_apps_open_without_pin_after_web_disable()
                 print(
-                        f"Security component {comp_name!r}: Safe Guard disabled (was_on={was_on}); "
+                        f"Security component {comp_name!r}: Safe Guard OFF verified (was_on={was_on}); "
                         f"verified opened on device without PIN: {opened}."
                 )
 

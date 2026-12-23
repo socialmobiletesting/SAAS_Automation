@@ -979,13 +979,16 @@ class PolicyComponentsPage(BasePage):
         self,
         name: str | None = None,
     ) -> tuple[str, bool]:
-        """Open Security component `name`, turn Safe Guard OFF if ON, Update, and verify persistence."""
+        """Open Security component `name`, fail if Safe Guard is ON (ask to turn OFF), else confirm OFF & Update."""
         name = self._open_security_component(name)
         self.expect_visible(self.safeguard_section, "Safe Guard Settings section")
         switch = self.safeguard_enable_by_default.locator("[role='switch']")
-        was_on = switch.get_attribute("aria-checked") == "true"
+        expect(switch).to_be_visible(timeout=self.timeout)
+        is_on = switch.get_attribute("aria-checked") == "true"
+        assert not is_on, (
+            f"Safe Guard is ON in component '{name}' — please turn it OFF."
+        )
 
-        self.toggle_switch_off(self.safeguard_enable_by_default, "Enable Safe Guard by Default")
         self.screenshot("safeguard_disabled_configured")
         self._save_and_reopen_security_component(name, "Safe Guard disabled", verify_safeguard=False)
 
@@ -993,7 +996,7 @@ class PolicyComponentsPage(BasePage):
             "aria-checked", "false", timeout=5000
         )
         self.screenshot("safeguard_disabled_persisted")
-        return name, was_on
+        return name, is_on
 
     def _save_and_reopen_security_component(
         self,

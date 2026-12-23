@@ -807,6 +807,66 @@ def test_safeguard_applications_listed_e2e(logged_in_page, request) -> None:
                 )
 
 
+@allure.feature("SafeGuard")
+@allure.story("TC-32 E2E: Check Safe Guard is OFF on Web Security component (fail if ON), then verify Settings/Scout & restricted Calculator open without PIN on device")
+@pytest.mark.e2e
+def test_safeguard_activation_off_no_pin_e2e(logged_in_page, request) -> None:
+        """
+        TC-32 E2E:
+            1. Web: Login (`logged_in_page`), open target Security component (`SECURITY_COMPONENT_NAME` /
+               `COMPONENT_NAME` / newest Security row), check `Enable Safe Guard by Default` — fail
+               immediately if ON ("Safe Guard is ON — please turn it OFF"); if OFF, save & confirm.
+            2. Device (Web Sync Check): Trigger Scout `Sync` and confirm `Settings` and `NEXA Scout`
+               open without a SafeGuard PIN prompt (`verify_apps_open_without_pin_after_web_disable`).
+            3. Device (TC-32 Activation OFF): Open SafeGuard, set a restricted app (`Calculator`) and
+               enabled app (`Settings`), turn SafeGuard Activation OFF with PIN (`1234`), and confirm
+               both restricted (`Calculator`) and enabled (`Settings`) apps open without PIN prompt.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        pin = (
+                os.getenv("SAFEGUARD_PIN", "").strip()
+                or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+                or "1234"
+        )
+
+        with allure.step("1. Web: Check Enable Safe Guard by Default is OFF on Security component and save"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, was_on = components_page.disable_safeguard_default_and_save(name=target_component)
+                allure.attach(
+                        f"Component: {comp_name}\nwas_on={was_on}\nnow_enabled=False",
+                        name="Web Safe Guard Disabled Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        with allure.step("2. Device: Sync Scout and confirm Settings & NEXA Scout open without PIN"):
+                scout_page = request.getfixturevalue("scout_page")
+                opened_after_sync = scout_page.verify_apps_open_without_pin_after_web_disable()
+
+        with allure.step("3. Device (TC-32): Turn SafeGuard Activation OFF and verify Calculator & Settings open without PIN"):
+                scout_page.open_safeguard()
+                verified_tc32 = scout_page.verify_no_pin_prompt_when_activation_off(
+                        restricted_app=("Calculator", "com.android.calculator2"),
+                        enabled_app=("Settings", "com.android.settings"),
+                        pin=pin,
+                )
+                allure.attach(
+                        f"Opened after Web disable: {opened_after_sync}\nTC-32 Activation OFF verified: {verified_tc32}",
+                        name="Device SafeGuard Off No-PIN Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E SafeGuard Activation OFF (TC-32) verified: component={comp_name!r}, "
+                        f"was_on={was_on}, opened_after_sync={opened_after_sync}, tc32_apps={verified_tc32}"
+                )
+
+
 
 
 
