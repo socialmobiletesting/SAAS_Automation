@@ -6,6 +6,8 @@ are placeholders — capture the real ones with Appium Inspector once Scout
 is running on-device and its actual screen hierarchy is known.
 """
 
+import csv
+import os
 import random
 import re
 import time
@@ -61,6 +63,12 @@ class ScoutPage(MobileBasePage):
         self.launcher_left_direction_icon = (
             'new UiSelector().resourceId("com.sonim.launcher:id/left_direction_icon")'
         )
+        self.launcher_above_app_icon = (
+            'new UiSelector().resourceId("com.sonim.launcher:id/above_app_icon")'
+        )
+        self.contacts_package = 'new UiSelector().packageName("com.android.contacts")'
+        self.contacts_search_view = 'new UiSelector().resourceId("com.android.contacts:id/search_view")'
+        self.contacts_name_text = 'new UiSelector().resourceId("com.android.contacts:id/cliv_name_textview")'
         self.quick_toggle_title = 'new UiSelector().text("Quick toggle")'
         self.quick_toggle_bluetooth_label = 'new UiSelector().text("Bluetooth")'
         self.quick_toggle_bluetooth_row = 'new UiSelector().className("android.widget.RelativeLayout").instance(4)'
@@ -116,6 +124,9 @@ class ScoutPage(MobileBasePage):
         self.scout_setup_mdmhelper_option = 'new UiSelector().text("MDM Helper")'
         self.scout_utilities_contacttransfer_option = 'new UiSelector().text("Contact Transfer")'
         self.contact_transfer_package = 'new UiSelector().packageName("com.sonim.scout.contact")'
+        self.contact_transfer_importedlayout_xpath = (
+            '//android.widget.LinearLayout[@resource-id="com.sonim.scout.contact:id/importedlayout"]'
+        )
         self.contact_transfer_summary_layout = 'new UiSelector().resourceId("com.sonim.scout.contact:id/importedlayout")'
         self.contact_transfer_history_elements = {
             "container": 'new UiSelector().resourceId("com.sonim.scout.contact:id/container")',
@@ -1343,13 +1354,8 @@ class ScoutPage(MobileBasePage):
         log.info("Verified 'Completed contact import' notification in My Notifications.")
         return result
 
-    def verify_contact_transfer_history_screen(
-        self,
-        filename: str = "ECSDatabase (2).mdb",
-    ) -> dict:
-        """Import MDB contacts (`ECSDatabase (2).mdb`) and verify the post-transfer History/Summary screen elements."""
-        result = self.import_contact_transfer_mdb_file(filename)
-
+    def _assert_contact_transfer_summary_visible(self) -> None:
+        """Ensure Contact Transfer post-import Summary/History screen is visible and has all expected widgets."""
         self.driver.implicitly_wait(2.0)
         try:
             in_contact_transfer = self.is_element_present(self.contact_transfer_history_elements["container"])
@@ -1371,7 +1377,20 @@ class ScoutPage(MobileBasePage):
             if not self.is_element_present(selector)
         ]
         assert not missing, f"Contact Transfer History screen missing expected elements: {missing}"
+        self.wait_visible(
+            AppiumBy.XPATH,
+            self.contact_transfer_importedlayout_xpath,
+            "Contact Transfer Imported Layout",
+        )
         self.screenshot("contact_transfer_history_summary")
+
+    def verify_contact_transfer_history_screen(
+        self,
+        filename: str = "ECSDatabase (2).mdb",
+    ) -> dict:
+        """Import MDB contacts (`ECSDatabase (2).mdb`) and verify the post-transfer History/Summary screen elements."""
+        result = self.import_contact_transfer_mdb_file(filename)
+        self._assert_contact_transfer_summary_visible()
         log.info("Contact Transfer History summary screen verified.")
         return result
 
@@ -1462,6 +1481,21 @@ class ScoutPage(MobileBasePage):
         self.tap_with_scroll(file_selector, f"file {filename}")
 
     def _select_all_and_import_contacts(self) -> dict:
+        self.driver.implicitly_wait(1.5)
+        try:
+            has_duplicate_dialog = self.is_element_present(self.contact_transfer_duplicate_title)
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+        if has_duplicate_dialog:
+            self.tap_uiautomator(self.contact_transfer_duplicate_delete_button, "Duplicate popup Delete button")
+            self.driver.implicitly_wait(1.5)
+            try:
+                has_review_delete = self.is_element_present(self.contact_transfer_review_delete_button)
+            finally:
+                self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+            if has_review_delete:
+                self.tap_uiautomator(self.contact_transfer_review_delete_button, "Confirm Delete duplicate contacts")
+
         select_all = self.tap_uiautomator(self.contact_transfer_select_all_check, "Select All checkbox")
         assert select_all.get_attribute("checked") == "true", "Select All checkbox was not enabled"
         row_checkbox = self.wait_visible(
@@ -1530,9 +1564,332 @@ class ScoutPage(MobileBasePage):
         log.info(f"Imported {option_name} file {filename!r} via Select All successfully.")
         return result
 
-    def import_contact_transfer_vcf_file(self, filename: str = "mvgos_aman_1 (2) 5.vcf") -> dict:
-        """Select `filename` from Downloads via VCF, select all contacts, tap OK, and verify import."""
-        return self.import_contact_transfer_file("VCF", ".vcf", filename)
+    def _resolve_download_filename(self, filename: str, *fallbacks: str) -> str:
+        """Return the first filename among `(filename, *fallbacks)` present in device Downloads, else `filename`."""
+        listing = self.adb.run("shell", "ls", "/storage/emulated/0/Download/")
+        available = {line.strip() for line in listing.splitlines() if line.strip()}
+        for candidate in (filename, *fallbacks):
+            if candidate in available:
+                return candidate
+        return filename
+
+    def import_contact_transfer_vcf_file(self, filename: str = "duplicate_contacts_test.vcf") -> dict:
+        """Select `filename` (or available VCF copy) from Downloads via VCF, select all contacts, tap OK, and verify import."""
+        default_vcf_names = {"duplicate_contacts_test.vcf", "mvgos_aman_1 (2) 5.vcf", "mvgos_aman_1 (2) 5 (1).vcf"}
+        resolved = (
+            self._resolve_download_filename(
+                filename,
+                *[c for c in ("duplicate_contacts_test.vcf", "mvgos_aman_1 (2) 5.vcf", "mvgos_aman_1 (2) 5 (1).vcf") if c != filename],
+            )
+            if filename in default_vcf_names
+            else filename
+        )
+        return self.import_contact_transfer_file("VCF", ".vcf", resolved)
+
+    @staticmethod
+    def _parse_vcf_contacts(vcf_path: str) -> tuple[list[str], list[str]]:
+        """Extract `(names, phone_numbers)` from a local `.vcf` file."""
+        names: list[str] = []
+        numbers: list[str] = []
+        with open(vcf_path, encoding="utf-8-sig", errors="ignore") as fh:
+            for raw in fh:
+                line = raw.strip()
+                if line.upper().startswith("FN:"):
+                    val = line.split(":", 1)[1].strip()
+                    if val:
+                        names.append(val)
+                elif line.upper().startswith("TEL") and ":" in line:
+                    num = line.split(":", 1)[1].strip()
+                    if num:
+                        numbers.append(num)
+        return names, numbers
+
+    @staticmethod
+    def _assert_all_contacts_imported_from_notification(result: dict) -> tuple[int, int]:
+        """Assert Contact Transfer notification reports `Imported:X/X` with `X > 0` and return `(imported, total)`."""
+        notif = result["notification"]
+        summary_text = notif["big_text"] or notif["text"] or ""
+        counts_match = re.search(r"Imported\s*:\s*(\d+)\s*/\s*(\d+)", summary_text, flags=re.IGNORECASE)
+        assert counts_match, f"Unexpected Contact Transfer summary format: {summary_text!r}"
+        imported_count, total_count = int(counts_match.group(1)), int(counts_match.group(2))
+        assert imported_count > 0 and imported_count == total_count, (
+            f"Not all contacts were transferred ({imported_count}/{total_count}): {summary_text!r}"
+        )
+        return imported_count, total_count
+
+    def open_contacts_from_home(self) -> None:
+        """Return to Homescreen via Home key and open the Android Contacts app."""
+        self.adb.press_key("home")
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.launcher_package, "Homescreen")
+
+        self.driver.implicitly_wait(2.0)
+        try:
+            has_contacts_shortcut = self.is_element_present(self.launcher_above_app_icon)
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+        if has_contacts_shortcut:
+            self.tap_uiautomator(self.launcher_above_app_icon, "Homescreen Contacts shortcut")
+        else:
+            self.adb.run("shell", "am", "start", "-n", "com.android.contacts/.activities.PeopleActivity")
+
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.contacts_package, "Contacts application")
+        try:
+            self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.contacts_search_view, "Contacts search bar")
+        except TimeoutException:
+            self.adb.run("shell", "am", "start", "-n", "com.android.contacts/.activities.PeopleActivity")
+            self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.contacts_search_view, "Contacts search bar")
+
+    @staticmethod
+    def _parse_csv_contacts(
+        csv_path: str,
+        exclude_duplicates: bool = False,
+    ) -> tuple[list[tuple[str, ...]], list[str]]:
+        """Extract `([(full_name, first_name), ...], phone_numbers)` from a local `.csv` file."""
+        rows_data: list[tuple[tuple[str, ...], str, list[str]]] = []
+        sig_counts: dict[tuple[str, str], int] = {}
+        with open(csv_path, encoding="utf-8-sig", errors="ignore", newline="") as fh:
+            for row in csv.DictReader(fh):
+                first_name = (row.get("First Name") or "").strip()
+                last_name = (row.get("Last Name") or "").strip()
+                full_name = f"{first_name} {last_name}".strip()
+                variants = tuple(dict.fromkeys(v for v in (full_name, first_name) if v))
+                row_nums = [
+                    (row.get(col) or "").strip()
+                    for col in ("Mobile Phone 1", "Mobile Phone 2", "Work Phone", "Home Phone")
+                    if (row.get(col) or "").strip()
+                ]
+                primary_digits = "".join(ch for ch in (row_nums[0] if row_nums else "") if ch.isdigit())
+                sig = (first_name.casefold(), primary_digits)
+                sig_counts[sig] = sig_counts.get(sig, 0) + 1
+                rows_data.append((variants, first_name.casefold(), row_nums))
+
+        names: list[tuple[str, ...]] = []
+        numbers: list[str] = []
+        for variants, first_key, row_nums in rows_data:
+            primary_digits = "".join(ch for ch in (row_nums[0] if row_nums else "") if ch.isdigit())
+            if exclude_duplicates and sig_counts.get((first_key, primary_digits), 0) > 1:
+                continue
+            if variants:
+                names.append(variants)
+            numbers.extend(row_nums)
+        return names, numbers
+
+    def _collect_history_sample_names(self) -> list[str]:
+        """Collect visible contact names from the Contact Transfer History screen."""
+        return [
+            (el.text or "").strip()
+            for el in self.driver.find_elements(
+                AppiumBy.ANDROID_UIAUTOMATOR, 'new UiSelector().resourceId("com.sonim.scout.contact:id/text")'
+            )
+            if (el.text or "").strip()
+        ]
+
+    def _open_contacts_app_and_verify_sample(
+        self,
+        sample_names: list[str],
+        screenshot_name: str,
+    ) -> str:
+        """Open Contacts from Homescreen, verify first entry/sample name, save screenshot, and return first row text."""
+        self.open_contacts_from_home()
+        first_contact_row = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.contacts_name_text, "Contacts list entry"
+        )
+        if sample_names:
+            first_expected = sample_names[0]
+            self.find_with_scroll(
+                f'new UiSelector().resourceId("com.android.contacts:id/cliv_name_textview").text("{first_expected}")',
+                f"Transferred contact '{first_expected}' in Contacts app",
+            )
+        self.screenshot(screenshot_name)
+        return (first_contact_row.text or "").strip()
+
+    def assert_expected_contacts_on_device(
+        self,
+        expected_names: list[str | tuple[str, ...]],
+        expected_numbers: list[str],
+        source_label: str,
+    ) -> dict[str, object]:
+        """Assert every `(name, number)` in `expected_names`/`expected_numbers` exists in device Contacts."""
+        device_contacts = self.adb.get_device_contacts()
+        device_names = {c["name"].casefold() for c in device_contacts if c["name"]}
+        device_digits = {"".join(ch for ch in c["number"] if ch.isdigit()) for c in device_contacts if c["number"]}
+
+        missing_names = [
+            (entry[0] if isinstance(entry, tuple) else entry)
+            for entry in expected_names
+            if not any(
+                v.casefold() in device_names
+                for v in (entry if isinstance(entry, tuple) else (entry,))
+            )
+        ]
+        missing_nums = [
+            num for num in expected_numbers if "".join(ch for ch in num if ch.isdigit()) not in device_digits
+        ]
+        assert not missing_names and not missing_nums, (
+            f"Contacts from {source_label!r} missing on device Contacts app: "
+            f"missing_names={missing_names}, missing_numbers={missing_nums}"
+        )
+        return {
+            "names": expected_names,
+            "numbers": expected_numbers,
+            "device_contacts_count": len(device_names),
+        }
+
+    def verify_mdb_contacts_transferred_in_contacts_app(
+        self,
+        filename: str = "ECSDatabase (2).mdb",
+        contacts_type: str = "Device Contacts",
+        name_column: str = "Contact Name",
+        number_column: str = "Contact Number",
+    ) -> dict:
+        """Import MDB contacts via Select All, verify History summary, open Contacts from Home, and confirm all transferred."""
+        result = self.import_contact_transfer_mdb_file(
+            filename=filename,
+            contacts_type=contacts_type,
+            name_column=name_column,
+            number_column=number_column,
+        )
+        imported_count, total_count = self._assert_all_contacts_imported_from_notification(result)
+        self._assert_contact_transfer_summary_visible()
+        sample_names = self._collect_history_sample_names()
+        first_visible = self._open_contacts_app_and_verify_sample(sample_names, "contacts_app_after_mdb_import")
+
+        device_contacts = self.adb.get_device_contacts()
+        device_names = {c["name"] for c in device_contacts if c["name"]}
+        if filename == "ECSDatabase (2).mdb":
+            prefix = contacts_type.split()[0]
+            pattern = re.compile(rf"^{re.escape(prefix)}\b.*\bContacts\s+(\d+)$")
+            present_indices = {
+                int(m.group(1)) for name in device_names if (m := pattern.match(name))
+            }
+            missing = [idx for idx in range(1, imported_count + 1) if idx not in present_indices]
+            assert not missing, (
+                f"{len(missing)}/{imported_count} MDB contacts missing in Contacts app "
+                f"(sample missing indices: {missing[:5]})"
+            )
+        else:
+            assert len(device_names) >= imported_count, (
+                f"Expected at least {imported_count} contacts in Contacts app, found {len(device_names)}."
+            )
+        if sample_names:
+            missing_samples = [name for name in sample_names if name not in device_names]
+            assert not missing_samples, (
+                f"History sample contacts missing in Contacts app: {missing_samples}"
+            )
+
+        result["contacts_app_verified"] = {
+            "imported_count": imported_count,
+            "total_count": total_count,
+            "first_visible_contact": first_visible,
+            "device_contacts_count": len(device_names),
+        }
+        log.info(f"Verified all {imported_count}/{total_count} MDB contacts in Contacts app: {result['contacts_app_verified']}")
+        return result
+
+    def verify_vcf_contacts_transferred_on_device(
+        self,
+        vcf_file_or_path: str = "mvgos_aman_1 (2) 5.vcf",
+    ) -> dict:
+        """Ensure VCF exists in device Downloads, import all via Select All, and verify every contact landed in device Contacts."""
+        expected_names: list[str] = []
+        expected_numbers: list[str] = []
+        if os.path.isfile(vcf_file_or_path):
+            expected_names, expected_numbers = self._parse_vcf_contacts(vcf_file_or_path)
+            alternates = (
+                ("mvgos_aman_1 (2) 5 (1).vcf",)
+                if os.path.basename(vcf_file_or_path) == "mvgos_aman_1 (2) 5.vcf"
+                else ()
+            )
+            filename = self.adb.ensure_download_file(vcf_file_or_path, *alternates)
+        else:
+            filename = vcf_file_or_path
+
+        result = self.import_contact_transfer_vcf_file(filename)
+        self._assert_all_contacts_imported_from_notification(result)
+        self._assert_contact_transfer_summary_visible()
+
+        if expected_names or expected_numbers:
+            result["verified_contacts"] = self.assert_expected_contacts_on_device(
+                expected_names, expected_numbers, filename
+            )
+            log.info(f"Verified all VCF contacts transferred to device Contacts: {result['verified_contacts']}")
+
+        return result
+
+    def _verify_csv_import_and_contacts_app(
+        self,
+        csv_file_or_path: str,
+        import_fn,
+        screenshot_name: str,
+        exclude_duplicates: bool = False,
+    ) -> dict:
+        """Ensure CSV exists in Downloads, run `import_fn(filename)`, verify History/Home/Contacts, and assert all contacts present."""
+        expected_names: list[tuple[str, ...]] = []
+        expected_numbers: list[str] = []
+        raw_row_count = 0
+        if os.path.isfile(csv_file_or_path):
+            all_names, _ = self._parse_csv_contacts(csv_file_or_path, exclude_duplicates=False)
+            raw_row_count = len(all_names)
+            expected_names, expected_numbers = self._parse_csv_contacts(
+                csv_file_or_path, exclude_duplicates=exclude_duplicates
+            )
+            filename = self.adb.ensure_download_file(csv_file_or_path)
+        else:
+            filename = csv_file_or_path
+
+        result = import_fn(filename)
+        imported_count, total_count = self._assert_all_contacts_imported_from_notification(result)
+        self._assert_contact_transfer_summary_visible()
+        sample_names = self._collect_history_sample_names()
+        first_visible = self._open_contacts_app_and_verify_sample(sample_names, screenshot_name)
+
+        verified = self.assert_expected_contacts_on_device(expected_names, expected_numbers, filename)
+        verified.update(
+            {
+                "imported_count": imported_count,
+                "total_count": total_count,
+                "raw_row_count": raw_row_count,
+                "first_visible_contact": first_visible,
+            }
+        )
+        result["contacts_app_verified"] = verified
+        result["expected_contacts"] = (expected_names, expected_numbers)
+        return result
+
+    def verify_csv_contacts_transferred_in_contacts_app(
+        self,
+        csv_file_or_path: str = "template_prov_contact_transfer.csv",
+    ) -> dict:
+        """Ensure CSV exists in Downloads, import via Select All, verify History summary, open Contacts from Home, and confirm all transferred."""
+        result = self._verify_csv_import_and_contacts_app(
+            csv_file_or_path,
+            self.import_contact_transfer_csv_file,
+            "contacts_app_after_csv_import",
+        )
+        log.info(f"Verified all CSV contacts in Contacts app: {result['contacts_app_verified']}")
+        return result
+
+    def verify_csv_duplicate_review_delete_in_contacts_app(
+        self,
+        csv_file_or_path: str = "template_prov_contact_transfer.csv",
+    ) -> dict:
+        """TC-29: Review & delete CSV duplicates, import remaining contacts, verify History/Home/Contacts app."""
+        result = self._verify_csv_import_and_contacts_app(
+            csv_file_or_path,
+            lambda fname: self.review_and_delete_duplicate_contacts("CSV", ".csv", fname),
+            "contacts_app_after_csv_duplicate_review",
+            exclude_duplicates=True,
+        )
+        raw_row_count = result["contacts_app_verified"]["raw_row_count"]
+        imported_count = result["contacts_app_verified"]["imported_count"]
+        if raw_row_count:
+            assert imported_count < raw_row_count, (
+                f"Expected duplicate deletion to reduce imported count below raw CSV rows ({raw_row_count}), "
+                f"got imported_count={imported_count}"
+            )
+        log.info(f"Verified TC-29 duplicate review/delete & CSV Contacts app: {result['contacts_app_verified']}")
+        return result
 
     def import_contact_transfer_csv_file(self, filename: str = "template_prov_contact_transfer.csv") -> dict:
         """Select `filename` from Downloads via CSV, select all contacts, tap OK, and verify import."""

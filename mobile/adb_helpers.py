@@ -12,6 +12,7 @@ regardless of OEM UI differences, and needs no Appium session at all.
 """
 
 
+import os
 import re
 import subprocess
 from datetime import datetime
@@ -180,3 +181,48 @@ class AdbClient:
         """Return True when Android BluetoothAdapter reports active discovery/scanning."""
         dump = self.run("shell", "dumpsys", "bluetooth_manager")
         return bool(re.search(r"Discovering:\s*true", dump, flags=re.IGNORECASE))
+
+    def ensure_download_file(self, local_path: str, *alternate_names: str) -> str:
+        """Ensure `local_path` (or one of `alternate_names`) is in `/storage/emulated/0/Download/`, pushing if absent."""
+        basename = os.path.basename(local_path)
+        listing = self.run("shell", "ls", "/storage/emulated/0/Download/")
+        available = {line.strip() for line in listing.splitlines() if line.strip()}
+        for candidate in (basename, *alternate_names):
+            if candidate in available:
+                return candidate
+        assert os.path.isfile(local_path), f"Local file not found to push to device: {local_path!r}"
+        remote_path = f"/storage/emulated/0/Download/{basename}"
+        subprocess.run(["adb", "-s", self.device_id, "push", local_path, remote_path], check=True)
+        self.run(
+            "shell",
+            "am",
+            "broadcast",
+            "-a",
+            "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+            "-d",
+            f"file://{remote_path}",
+        )
+        log.info(f"Pushed '{basename}' to {remote_path} on {self.device_id}.")
+        return basename
+
+    def get_device_contacts(self) -> list[dict[str, str]]:
+        """Query device Android Contacts provider for `(display_name, number)` rows."""
+        out = self.run(
+            "shell",
+            "content",
+            "query",
+            "--uri",
+            "content://com.android.contacts/data/phones",
+            "--projection",
+            "display_name:data1",
+        )
+        contacts: list[dict[str, str]] = []
+        for line in out.splitlines():
+            name_m = re.search(r"display_name=([^,]+)", line)
+            num_m = re.search(r"data1=([^,]+)", line)
+            if name_m or num_m:
+                contacts.append({
+                    "name": (name_m.group(1) if name_m else "").strip(),
+                    "number": (num_m.group(1) if num_m else "").strip(),
+                })
+        return contacts

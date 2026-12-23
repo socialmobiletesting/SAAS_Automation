@@ -455,8 +455,9 @@ def test_contact_transfer_vcf_import_select_all(scout_page):
             1.Contacts should be imported successfully.
 
     """
-    with allure.step("Select mvgos_aman_1 (2) 5.vcf, enable Select All, and import contacts"):
-        result = scout_page.import_contact_transfer_vcf_file("mvgos_aman_1 (2) 5.vcf")
+    vcf_filename = os.getenv("CONTACT_TRANSFER_VCF_FILE", "").strip() or "duplicate_contacts_test.vcf"
+    with allure.step(f"Select {vcf_filename}, enable Select All, and import contacts"):
+        result = scout_page.import_contact_transfer_vcf_file(vcf_filename)
         notif = result["notification"]
         print(f"VCF import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
 

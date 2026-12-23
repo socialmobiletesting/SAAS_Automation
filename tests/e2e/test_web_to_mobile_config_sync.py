@@ -479,6 +479,224 @@ def test_contact_transfer_summary_displayed_in_history_e2e(logged_in_page, reque
                 )
 
 
+def _run_contact_transfer_vcf_e2e(
+        logged_in_page,
+        request,
+        default_filename: str,
+        label: str,
+        attach_name: str,
+) -> None:
+        """Shared E2E flow: upload `.vcf` on General component (Web), then import & verify contacts on device."""
+        default_vcf = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "..", "..", default_filename)
+        )
+        contact_file = (
+                os.getenv("CONTACT_TRANSFER_FILE", "").strip()
+                or settings.test_data.contact_transfer_file
+                or default_vcf
+        )
+        if not os.getenv("CONTACT_TRANSFER_FILE", "").strip() and os.path.isfile(default_vcf):
+                os.environ["CONTACT_TRANSFER_FILE"] = default_vcf
+
+        with allure.step("1. Web: Verify Contact Transfer options and upload VCF file on General component"):
+                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
+
+        with allure.step("2. Device: Import VCF contacts via Select All and verify all contacts transferred"):
+                scout_page = request.getfixturevalue("scout_page")
+                result = scout_page.verify_vcf_contacts_transferred_on_device(contact_file)
+                _attach_and_log_contact_transfer_result(
+                        comp_name,
+                        selected_file,
+                        result,
+                        label=label,
+                        attach_name=attach_name,
+                )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("E2E: Upload VCF on Web, import all VCF contacts on device, and verify contacts transferred")
+@pytest.mark.e2e
+def test_contact_transfer_vcf_e2e(logged_in_page, request) -> None:
+        """
+        E2E:
+            1. Login as Enterprise Admin (`logged_in_page`), verify Contact Transfer options on
+               `GENERAL_COMPONENT_NAME` (`Auto-test1`), upload/select `CONTACT_TRANSFER_FILE`
+               (default `mvgos_aman_1 (2) 5.vcf`), click Update, and verify persistence on Web.
+            2. Connect Appium (`scout_page`), ensure the `.vcf` file is in device Downloads, run
+               Contact Transfer VCF Select All import, verify `Imported:X/X` and History summary,
+               and confirm every contact/number from the `.vcf` exists in device Contacts.
+        """
+        _run_contact_transfer_vcf_e2e(
+                logged_in_page,
+                request,
+                default_filename="mvgos_aman_1 (2) 5.vcf",
+                label="E2E Contact Transfer VCF verified",
+                attach_name="Device Contact Transfer VCF Verification",
+        )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("E2E: Upload duplicate contacts VCF on Web, handle duplicate prompt on device, and verify contacts transferred")
+@pytest.mark.e2e
+def test_contact_transfer_vcf_duplicate_e2e(logged_in_page, request) -> None:
+        """
+        E2E:
+            1. Login as Enterprise Admin (`logged_in_page`), verify Contact Transfer options on
+               `GENERAL_COMPONENT_NAME` (`Auto-test1`), upload/select `duplicate_contacts_test.vcf`,
+               click Update, and verify persistence on Web.
+            2. Connect Appium (`scout_page`), ensure `duplicate_contacts_test.vcf` is in device
+               Downloads, handle Duplicate popup (`Delete` -> `Confirm Delete`), select all &
+               import, verify `Imported:X/X` and History summary, and confirm every contact/number
+               from `duplicate_contacts_test.vcf` exists in device Contacts.
+        """
+        _run_contact_transfer_vcf_e2e(
+                logged_in_page,
+                request,
+                default_filename="duplicate_contacts_test.vcf",
+                label="E2E Contact Transfer Duplicate VCF verified",
+                attach_name="Device Contact Transfer Duplicate VCF Verification",
+        )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("Device E2E (No Web): Import all MDB contacts on device, verify summary, open Contacts from Home, and verify all transferred")
+@pytest.mark.e2e
+def test_contact_transfer_mdb_e2e(scout_page) -> None:
+        """
+        Device E2E (No Web — `.mdb` is not supported on the Web portal):
+            1. Open Scout -> Utilities -> Contact Transfer -> access `Import via MDB contacts` (`MDB`)
+               and navigate to storage folder (`Download`) to select `.mdb` (`ECSDatabase (2).mdb` or
+               `CONTACT_TRANSFER_MDB_FILE`).
+            2. Enable `Select All` checkbox, import selected contacts, and verify `Imported:X/X`
+               notification and `com.sonim.scout.contact:id/importedlayout` History summary.
+            3. Press Home, open the Contacts app, and verify all imported contacts are present on device.
+        """
+        mdb_filename = os.getenv("CONTACT_TRANSFER_MDB_FILE", "").strip() or "ECSDatabase (2).mdb"
+
+        with allure.step("Import MDB contacts via Select All, verify summary, open Contacts from Home, and verify all contacts"):
+                result = scout_page.verify_mdb_contacts_transferred_in_contacts_app(filename=mdb_filename)
+                _attach_and_log_contact_transfer_result(
+                        "device-only",
+                        mdb_filename,
+                        result,
+                        label="E2E Contact Transfer MDB verified",
+                        attach_name="Device Contact Transfer MDB Verification",
+                )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("TC-28 E2E: Import all CSV contacts on device, verify Contacts from Home, upload CSV on Web, and re-verify contacts on device")
+@pytest.mark.e2e
+def test_contact_transfer_csv_e2e(scout_page, request) -> None:
+        """
+        TC-28 E2E:
+            1. Device: Launch Scout -> Utilities -> Contact Transfer -> access `Import via CSV contacts`,
+               select `CONTACT_TRANSFER_FILE` (default `template_prov_contact_transfer.csv`) from Download,
+               enable `Select All`, import all contacts, verify `com.sonim.scout.contact:id/importedlayout`,
+               press Home, open Contacts app, and verify all CSV contacts transferred.
+            2. Web: Login (`logged_in_page`), verify Contact Transfer options on `GENERAL_COMPONENT_NAME`
+               (`Auto-test1`), upload/select `CONTACT_TRANSFER_FILE`, click Update, and confirm persistence.
+            3. Device re-check: Re-verify all CSV contacts are still present in the device Contacts provider
+               after the web portal step.
+        """
+        default_csv = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "..", "..", "template_prov_contact_transfer.csv")
+        )
+        contact_file = (
+                os.getenv("CONTACT_TRANSFER_FILE", "").strip()
+                or settings.test_data.contact_transfer_file
+                or default_csv
+        )
+        if not os.getenv("CONTACT_TRANSFER_FILE", "").strip() and os.path.isfile(default_csv):
+                os.environ["CONTACT_TRANSFER_FILE"] = default_csv
+
+        with allure.step("1. Device: Import CSV contacts via Select All, verify History layout, open Contacts from Home, and verify all"):
+                result = scout_page.verify_csv_contacts_transferred_in_contacts_app(contact_file)
+                expected_names, expected_numbers = result["expected_contacts"]
+
+        with allure.step("2. Web: Verify Contact Transfer options and upload CSV file on General component"):
+                logged_in_page = request.getfixturevalue("logged_in_page")
+                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
+
+        with allure.step("3. Device re-check: Verify all CSV contacts remain present on device Contacts app"):
+                recheck = scout_page.assert_expected_contacts_on_device(
+                        expected_names, expected_numbers, os.path.basename(contact_file)
+                )
+                result["post_web_contacts_recheck"] = recheck
+                _attach_and_log_contact_transfer_result(
+                        comp_name,
+                        selected_file,
+                        result,
+                        label="E2E Contact Transfer CSV verified",
+                        attach_name="Device Contact Transfer CSV Verification",
+                )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("TC-29 E2E: Review/delete CSV duplicate contacts on device, verify Contacts from Home, reupload CSV/VCF on Web, and re-verify contacts")
+@pytest.mark.e2e
+def test_contact_transfer_csv_duplicate_review_delete_e2e(scout_page, request) -> None:
+        """
+        TC-29 E2E:
+            1. Device: Launch Scout -> Utilities -> Contact Transfer -> CSV -> pick
+               `template_prov_contact_transfer.csv` -> verify Duplicate contacts popup (`Delete`/`Review`)
+               -> tap `Review` -> tap `Delete` -> Select All -> OK -> verify `Imported:X/X` (< raw CSV rows)
+               and `com.sonim.scout.contact:id/importedlayout` -> press Home -> open Contacts app & verify
+               all non-duplicate CSV contacts are present.
+            2. Web: Login (`logged_in_page`) -> open `GENERAL_COMPONENT_NAME` (`Auto-test1`) -> sequentially
+               upload & Update `CONTACT_TRANSFER_FILES` (default CSV + VCF) and verify persistence.
+            3. Device re-check: Re-verify all expected CSV contacts remain present in device Contacts.
+        """
+        root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        default_csv = os.path.join(root_dir, "template_prov_contact_transfer.csv")
+        default_vcf = os.path.join(root_dir, "duplicate_contacts_test.vcf")
+
+        raw_files = os.getenv("CONTACT_TRANSFER_FILES", "").strip()
+        if raw_files:
+                file_paths = [p.strip().strip('"') for p in raw_files.replace(";", ",").split(",") if p.strip()]
+        else:
+                file_paths = list(settings.test_data.contact_transfer_files) or [default_csv, default_vcf]
+        csv_file = next((p for p in file_paths if p.lower().endswith(".csv")), default_csv)
+
+        with allure.step("1. Device: Review & delete CSV duplicate contacts, verify History layout & Contacts app"):
+                result = scout_page.verify_csv_duplicate_review_delete_in_contacts_app(csv_file)
+                expected_names, expected_numbers = result["expected_contacts"]
+
+        with allure.step("2. Web: Sequentially upload Contact Transfer CSV & VCF files, Update, and verify persistence"):
+                logged_in_page = request.getfixturevalue("logged_in_page")
+                target_component = (
+                        os.getenv("GENERAL_COMPONENT_NAME", "").strip()
+                        or os.getenv("COMPONENT_NAME", "").strip()
+                        or settings.test_data.general_component_name
+                        or None
+                )
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, uploaded_files = components_page.upload_contact_transfer_files_and_update(
+                        file_paths=file_paths,
+                        name=target_component,
+                )
+                allure.attach(
+                        f"Component: {comp_name}\nUploaded Files: {uploaded_files}",
+                        name="Web Contact Transfer Reupload Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        with allure.step("3. Device re-check: Verify all CSV contacts remain present on device Contacts app"):
+                recheck = scout_page.assert_expected_contacts_on_device(
+                        expected_names, expected_numbers, os.path.basename(csv_file)
+                )
+                result["post_web_contacts_recheck"] = recheck
+                _attach_and_log_contact_transfer_result(
+                        comp_name,
+                        ",".join(uploaded_files),
+                        result,
+                        label="E2E Contact Transfer Duplicate CSV (TC-29) verified",
+                        attach_name="Device Contact Transfer Duplicate CSV Verification",
+                )
+
+
 
 
 

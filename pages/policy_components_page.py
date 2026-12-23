@@ -586,17 +586,7 @@ class PolicyComponentsPage(BasePage):
         candidate = (file_or_path or "").strip()
         if candidate and os.path.isfile(candidate):
             self._validate_contact_transfer_file(candidate)
-            target_filename = os.path.basename(candidate)
-            self.file_manager_file_input.set_input_files(candidate)
-            matching_card = self.file_manager_file_cards.filter(has_text=target_filename).first
-            try:
-                matching_card.wait_for(state="visible", timeout=15000)
-            except PlaywrightTimeoutError as exc:
-                raise AssertionError(
-                    f"Uploaded file '{target_filename}' did not appear in File Manager list."
-                ) from exc
-            if self.file_manager_select_button.is_disabled():
-                self.click(matching_card, f"Uploaded file card '{target_filename}'")
+            target_filename = self._upload_file_in_file_manager(candidate)
         else:
             try:
                 self.file_manager_file_cards.first.wait_for(state="visible", timeout=10000)
@@ -622,6 +612,29 @@ class PolicyComponentsPage(BasePage):
 
         self._save_and_verify_contact_transfer_file(name, target_filename)
         return name, target_filename
+
+    def _upload_file_in_file_manager(self, local_path: str) -> str:
+        """Upload `local_path` in the open File Manager modal, wait for completion/refresh, and ensure selected."""
+        target_filename = os.path.basename(local_path)
+        with self.page.expect_response(
+            lambda r: "upload-complete" in r.url and r.status < 400,
+            timeout=self.timeout,
+        ):
+            self.file_manager_file_input.set_input_files(local_path)
+
+        matching_card = self.file_manager_file_cards.filter(has_text=target_filename).first
+        try:
+            matching_card.wait_for(state="visible", timeout=15000)
+        except PlaywrightTimeoutError as exc:
+            raise AssertionError(
+                f"Uploaded file '{target_filename}' did not appear in File Manager list."
+            ) from exc
+
+        try:
+            expect(self.file_manager_select_button).to_be_enabled(timeout=5000)
+        except AssertionError:
+            self.click(matching_card, f"Uploaded file card '{target_filename}'")
+        return target_filename
 
     def _save_and_verify_contact_transfer_file(self, name: str, expected_filename: str) -> None:
         """Select modal file, verify chip appears, click Update, reopen `name`, and verify persistence."""
@@ -677,21 +690,12 @@ class PolicyComponentsPage(BasePage):
         uploaded_files: list[str] = []
 
         for step_idx, path in enumerate(normalized_paths, start=1):
-            filename = os.path.basename(path)
             self.contact_transfer_label.scroll_into_view_if_needed()
             self._open_contact_transfer_file_manager()
-
-            self.file_manager_file_input.set_input_files(path)
-            matching_card = self.file_manager_file_cards.filter(has_text=filename).first
             try:
-                matching_card.wait_for(state="visible", timeout=15000)
-            except PlaywrightTimeoutError as exc:
-                raise AssertionError(
-                    f"Uploaded file '{filename}' did not appear in File Manager (step {step_idx})."
-                ) from exc
-            if self.file_manager_select_button.is_disabled():
-                self.click(matching_card, f"Uploaded file card '{filename}'")
-
+                filename = self._upload_file_in_file_manager(path)
+            except AssertionError as exc:
+                raise AssertionError(f"{exc} (step {step_idx})") from exc
             self._save_and_verify_contact_transfer_file(name, filename)
             uploaded_files.append(filename)
 
