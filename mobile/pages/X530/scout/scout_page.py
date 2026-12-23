@@ -779,6 +779,29 @@ class ScoutPage(MobileBasePage):
             log.info(f"Accessed {app_name} ({package_name}) with Activation OFF; no PIN prompted.")
         return verified_apps
 
+    def verify_apps_open_without_pin_after_web_disable(
+        self,
+        apps: list[tuple[str, str]] | None = None,
+        sync_wait_s: int = 5,
+    ) -> list[str]:
+        """Trigger Scout Sync if available, then launch Settings and NEXA Scout and assert no SafeGuard PIN is prompted."""
+        target_apps = apps or [
+            ("Settings", "com.android.settings"),
+            ("NEXA Scout", "com.sonim.scout"),
+        ]
+        self.open_scout()
+        self.adb.press_key("menu")
+        if self.is_text_present("Sync"):
+            self.tap_uiautomator(self.scout_user_sync, "Sync")
+            time.sleep(sync_wait_s)
+
+        opened: list[str] = []
+        for app_name, package_name in target_apps:
+            self._launch_app_and_verify_no_pin(app_name, package_name, force_stop_first=True)
+            opened.append(app_name)
+            log.info(f"Opened {app_name} ({package_name}) without SafeGuard PIN after web SafeGuard disable.")
+        return opened
+
     def get_safeguard_application_pin_timeout(self, pin: str = "1234") -> tuple[str, int]:
         """From SafeGuard main screen, read the checked Application PIN Timeout option."""
         self.tap_uiautomator(self.safeguard_options["Application PIN Timeout"], "Application PIN Timeout")

@@ -975,6 +975,26 @@ class PolicyComponentsPage(BasePage):
         self.screenshot("safeguard_random_pin_timeout_persisted")
         return name, new_timeout
 
+    def disable_safeguard_default_and_save(
+        self,
+        name: str | None = None,
+    ) -> tuple[str, bool]:
+        """Open Security component `name`, turn Safe Guard OFF if ON, Update, and verify persistence."""
+        name = self._open_security_component(name)
+        self.expect_visible(self.safeguard_section, "Safe Guard Settings section")
+        switch = self.safeguard_enable_by_default.locator("[role='switch']")
+        was_on = switch.get_attribute("aria-checked") == "true"
+
+        self.toggle_switch_off(self.safeguard_enable_by_default, "Enable Safe Guard by Default")
+        self.screenshot("safeguard_disabled_configured")
+        self._save_and_reopen_security_component(name, "Safe Guard disabled", verify_safeguard=False)
+
+        expect(self.safeguard_enable_by_default.locator("[role='switch']")).to_have_attribute(
+            "aria-checked", "false", timeout=5000
+        )
+        self.screenshot("safeguard_disabled_persisted")
+        return name, was_on
+
     def _save_and_reopen_security_component(
         self,
         name: str,

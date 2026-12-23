@@ -730,6 +730,41 @@ def test_safeguard_applications_listed_web(logged_in_page):
                 )
 
 
+@allure.feature("Safe Guard")
+@allure.story("Disable Safe Guard on Web Security component and verify Settings & NEXA Scout open without PIN on device")
+@pytest.mark.web
+def test_safeguard_off_apps_open_no_pin_web(logged_in_page, request):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components and open target
+               Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME` / newest Security row).
+            3. Turn OFF `Enable Safe Guard by Default` if it is ON, click Update, and verify persistence.
+            4. Connect to the device via Appium (`scout_page`), sync Scout, and verify `Settings`
+               and `NEXA Scout` (`com.sonim.scout`) open without prompting for a SafeGuard PIN.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+
+        with allure.step("Turn OFF Enable Safe Guard by Default on Security component and save"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, was_on = components_page.disable_safeguard_default_and_save(name=target_component)
+
+        with allure.step("Verify Settings and NEXA Scout open without SafeGuard PIN on device"):
+                scout_page = request.getfixturevalue("scout_page")
+                opened = scout_page.verify_apps_open_without_pin_after_web_disable()
+                print(
+                        f"Security component {comp_name!r}: Safe Guard disabled (was_on={was_on}); "
+                        f"verified opened on device without PIN: {opened}."
+                )
+
+
 @allure.feature("Stealth Mode")
 @allure.story("TC-63: Enable Stealth Mode in Security component, apply profile changes, Update, and verify")
 @pytest.mark.web
