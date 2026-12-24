@@ -471,20 +471,38 @@ class PolicyComponentsPage(BasePage):
         self,
         pin: str,
         name: str | None = None,
+        enable_kiosk_if_off: bool = False,
+        whitelisted_apps: tuple[str, ...] | list[str] = (),
+        disable_schedule_if_on: bool = False,
     ) -> str:
-        """Open Kiosk component `name`, fail if Kiosk is OFF, else set Exit PIN, save, and verify."""
+        """Open Kiosk component `name`, turn Kiosk ON if `enable_kiosk_if_off`, set Exit PIN, save, and verify."""
         clean_pin = pin.strip()
         if not (clean_pin.isdigit() and 4 <= len(clean_pin) <= 8):
             raise ValueError(f"KIOSK_EXIT_PIN must be 4-8 digits, got {pin!r}")
 
-        name = self._open_and_assert_kiosk_enabled(name)
+        if enable_kiosk_if_off:
+            name, _ = self._open_and_enable_kiosk_if_off(name, clean_pin)
+        else:
+            name = self._open_and_assert_kiosk_enabled(name)
+
+        if disable_schedule_if_on and self.kiosk_schedule_switch.count() > 0:
+            switch_el = self.kiosk_schedule_switch.locator("[role='switch']")
+            if switch_el.is_visible() and switch_el.get_attribute("aria-checked") == "true":
+                self.click(switch_el, "Disable Kiosk Schedule switch")
+                expect(switch_el).to_have_attribute("aria-checked", "false", timeout=5000)
+
         self.fill(self.kiosk_pin_input, clean_pin, "Kiosk Mode Exit PIN")
         self.screenshot("kiosk_exit_pin_filled")
         self.click(self.update_button, "Update button")
         self.page.wait_for_timeout(1000)
 
         if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
-            raise AssertionError(f"Failed to save Kiosk Exit PIN: {self.form_error_banner.first.inner_text()}")
+            if whitelisted_apps:
+                self._ensure_kiosk_apps_selected(whitelisted_apps)
+                self.click(self.update_button, "Update button")
+                self.page.wait_for_timeout(1000)
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                raise AssertionError(f"Failed to save Kiosk Exit PIN: {self.form_error_banner.first.inner_text()}")
         self.expect_visible(self.heading, "Policy Components heading after Update")
 
         # Re-open and verify Exit PIN persisted

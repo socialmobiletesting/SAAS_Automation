@@ -1402,7 +1402,7 @@ class ScoutPage(MobileBasePage):
         if not self.is_kiosk_applied():
             self.adb.press_key("home")
         assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
-        assert self.is_element_present(self.kiosk_exit_icon), (
+        assert self.is_element_present_fast(self.kiosk_exit_icon, timeout_s=1.0), (
             "Kiosk exit icon (com.sonim.kiosk:id/exitKioskModeIV) is not visible"
         )
         self.tap_uiautomator(self.kiosk_exit_icon, "Exit Kiosk Mode icon")
@@ -1414,7 +1414,7 @@ class ScoutPage(MobileBasePage):
         )
         pin_field.click()
         pin_field.send_keys(pin)
-        if self.is_element_present(self.kiosk_pin_exit_button):
+        if self.is_element_present_fast(self.kiosk_pin_exit_button, timeout_s=1.0):
             self.tap_uiautomator(self.kiosk_pin_exit_button, "Exit button")
         else:
             self.adb.press_key("soft_right")

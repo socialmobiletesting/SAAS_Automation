@@ -135,35 +135,74 @@ def test_to_verify_the_silent_upgrade_field_for_app_updates(scout_page):
                 scout_page.open_scout()
 
 
+@allure.feature("Kiosk Mode")
+@allure.story("TC-59 E2E: Enable Kiosk if OFF, set Exit PIN on Web, sync Version on SCOUT Information, verify Kiosk applied, and exit with PIN on device")
+@pytest.mark.e2e
 def test_kiosk_exit_with_pin(logged_in_page, request) -> None:
-        """E2E: verify Kiosk is ON, set Exit PIN on web, connect Appium, verify Kiosk active, exit with PIN, verify exited."""
-        exit_pin = os.getenv("KIOSK_EXIT_PIN", settings.test_data.kiosk_exit_pin).strip()
+        """
+        E2E:
+            1. Web: Open `KIOSK_COMPONENT_NAME` (e.g. `dev-kiosk-1`), enable Kiosk if OFF,
+               set `KIOSK_EXIT_PIN` (`1234`), save, and verify.
+            2. Web: Update `POLICY_NAME` (`dev` by default) and read Web Policy Version (`th:nth-child(3)`).
+            3. Device: Poll `SCOUT Information` every 10s (up to 3 min) until Policy Name & Version match Web.
+            4. Device: Verify Kiosk mode is applied on the device.
+            5. Device: Exit Kiosk mode using `KIOSK_EXIT_PIN` (`1234`) and confirm Kiosk exited.
+        """
+        exit_pin = os.getenv("KIOSK_EXIT_PIN", settings.test_data.kiosk_exit_pin).strip() or "1234"
         component_name = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        policy_name = (
+                os.getenv("POLICY_NAME", "").strip()
+                or os.getenv("KIOSK_POLICY_NAME", "").strip()
+                or "dev"
+        )
+        sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
+        poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
 
-        with allure.step("1-3. Check Kiosk component is ON, set Kiosk Mode Exit PIN, save, and verify on web"):
+        with allure.step("1-2. Web: Enable Kiosk if OFF, set Exit PIN, update Policy, and read Policy Version"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name = components_page.set_kiosk_exit_pin(pin=exit_pin, name=component_name)
+                target_name = components_page.set_kiosk_exit_pin(
+                        pin=exit_pin,
+                        name=component_name,
+                        enable_kiosk_if_off=True,
+                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
+                        disable_schedule_if_on=True,
+                )
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                policies_page.refresh_policy_version(
+                        policy_name=policy_name,
+                        kiosk_component_name=target_name,
+                )
+                policies_page.verify_kiosk_component_attached(policy_name, target_name)
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                web_version = policies_page.get_policy_version(policy_name)
                 allure.attach(
-                        f"Component: {target_name}\nKIOSK_EXIT_PIN: {exit_pin}",
-                        name="Web Kiosk Exit PIN",
+                        f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\nKIOSK_EXIT_PIN: {exit_pin}",
+                        name="Web Kiosk Exit PIN & Policy Version",
                         attachment_type=allure.attachment_type.TEXT,
                 )
 
-        with allure.step("3b. Connect Appium to the target device"):
+        with allure.step("3. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
                 scout_page = request.getfixturevalue("scout_page")
-
-        with allure.step("4. Verify device is currently in Kiosk mode"):
-                if not scout_page.is_kiosk_applied():
-                        scout_page.adb.press_key("home")
-                assert scout_page.is_kiosk_applied(), (
-                        "Device is not in Kiosk mode; enable Kiosk mode on the device before testing exit PIN."
+                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
+                        expected_policy_name=policy_name,
+                        expected_policy_version=web_version,
+                        timeout_s=sync_timeout_s,
+                        poll_interval_s=poll_interval_s,
                 )
 
-        with allure.step("5-6. Enter Kiosk Exit PIN on device and verify it exited Kiosk mode"):
+        with allure.step("4-5. Device: Verify Kiosk applied, enter Exit PIN, and verify Kiosk exited"):
+                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
                 scout_page.exit_kiosk_mode(pin=exit_pin)
                 assert not scout_page.is_kiosk_applied(), "Device is still in Kiosk mode after entering Exit PIN."
+                print(
+                        f"E2E Kiosk Exit PIN PASSED: component={target_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"was_in_kiosk={in_kiosk}, exited_with_pin={exit_pin!r}"
+                )
 
 
 @allure.feature("Kiosk Mode")
