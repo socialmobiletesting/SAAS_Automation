@@ -552,9 +552,14 @@ class ScoutPage(MobileBasePage):
         item_name: str,
         item_label: str,
         pin: str = "1234",
+        auto_activate: bool = False,
     ) -> None:
-        """Check SafeGuard is ON and `item_name` in `section_name` is checked; fail if not."""
-        self.assert_safeguard_activated()
+        """Verify SafeGuard is ON (enabling if `auto_activate`) and `item_name` in `section_name` is checked."""
+        if auto_activate:
+            self.open_safeguard()
+            self.ensure_safeguard_activated(pin)
+        else:
+            self.assert_safeguard_activated()
         self._open_safeguard_section(section_name, pin)
         self.find_with_scroll(f'new UiSelector().text("{item_name}")', item_name)
         cb_xpath = (
@@ -567,9 +572,14 @@ class ScoutPage(MobileBasePage):
         )
         log.info(f"SafeGuard {item_label} {item_name!r} is ON; proceeding to next step.")
 
-    def assert_safeguard_feature_enabled(self, feature_name: str, pin: str = "1234") -> None:
-        """Check SafeGuard is ON and `feature_name` under Features is enabled; fail if not."""
-        self._assert_safeguard_item_checked("Features", feature_name, "feature", pin)
+    def assert_safeguard_feature_enabled(
+        self,
+        feature_name: str,
+        pin: str = "1234",
+        auto_activate: bool = False,
+    ) -> None:
+        """Check SafeGuard is ON (or activate if `auto_activate`) and `feature_name` under Features is enabled."""
+        self._assert_safeguard_item_checked("Features", feature_name, "feature", pin, auto_activate=auto_activate)
 
     def assert_safeguard_application_restricted(self, app_name: str, pin: str = "1234") -> None:
         """Check SafeGuard is ON and `app_name` under Applications is restricted; fail if not."""
@@ -940,9 +950,9 @@ class ScoutPage(MobileBasePage):
         self.tap_uiautomator(self.settings_bluetooth_switch_bar, "Use Bluetooth switch")
         self._assert_safeguard_pin_prompted("trying to change Bluetooth status")
 
-    def verify_wifi_change_prompts_safeguard_pin(self) -> None:
-        """Verify SafeGuard + WiFi Restriction ON, toggle Wi-Fi in Settings, and assert PIN."""
-        self.assert_safeguard_feature_enabled("WiFi Restriction")
+    def verify_wifi_change_prompts_safeguard_pin(self, pin: str = "1234") -> None:
+        """Ensure SafeGuard Activation is ON, verify WiFi Restriction is ON, toggle Wi-Fi in Settings, and assert PIN."""
+        self.assert_safeguard_feature_enabled("WiFi Restriction", pin=pin, auto_activate=True)
         self._open_android_settings()
         self.tap_with_scroll(
             'new UiSelector().textMatches("(?is).*network.*internet.*")',

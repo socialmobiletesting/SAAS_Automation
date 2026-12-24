@@ -65,8 +65,8 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 
 --- Kiosk Mode (Web) ---
 
-"Kiosk Mode: Create Kiosk component, enable Kiosk Mode, attach to Policy, and save (krishna-priya-team)"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; pytest tests/web/test_webapp.py::test_enable_kiosk_mode_via_web -q -s
+"Kiosk Mode: Open KIOSK_COMPONENT_NAME, enable Kiosk + set PIN 1234 if OFF (or verify/fix PIN 1234 if ON) without touching other settings or Policies (krishna-priya-team)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_enable_kiosk_mode_via_web -q -s
 
 "Kiosk Mode: Create Kiosk component, enable Kiosk Mode, attach to Policy, and save (avisek-team)"
 $env:BASE_URL="https://avisek-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="avisek.saha@nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@1234"; pytest tests/web/test_webapp.py::test_enable_kiosk_mode_via_web -q -s

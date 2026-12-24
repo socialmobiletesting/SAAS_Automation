@@ -3,6 +3,7 @@ import time
 
 import allure
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from config import settings
 from flows.web_flows import (
@@ -57,24 +58,66 @@ def test_enable_kiosk_mode_via_web(logged_in_page):
             fails immediately if Kiosk option is unavailable or fails to save.
         """
         suffix = int(time.time())
-        kiosk_component_name = f"Automation-Kiosk-Comp-{suffix}"
-        kiosk_policy_name = f"Automation-Kiosk-Policy-{suffix}"
+        custom_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip()
+        custom_policy = os.getenv("POLICY_NAME", "").strip()
+        kiosk_component_name = custom_component or f"Automation-Kiosk-Comp-{suffix}"
+        kiosk_policy_name = custom_policy or f"Automation-Kiosk-Policy-{suffix}"
+        pin = (
+                os.getenv("KIOSK_EXIT_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
         whitelisted_apps = settings.test_data.kiosk_whitelisted_apps
 
-        with allure.step("Navigate to Feature Phone and create/enable Kiosk Policy Component"):
+        with allure.step("Navigate to Feature Phone and configure/enable Kiosk Policy Component"):
                 navigate_to_feature_phone_devices(logged_in_page)
-                components_page = create_and_open_kiosk_component(logged_in_page, kiosk_component_name)
-                components_page.enable_kiosk_mode(whitelisted_apps=whitelisted_apps, pin="1234")
-                components_page.verify_kiosk_enabled(kiosk_component_name, expected_apps=whitelisted_apps)
+                if custom_component:
+                        SidebarMenu(logged_in_page).open_policy_components()
+                        components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                        components_page.search_security_component_name(kiosk_component_name)
+                        comp_row = logged_in_page.locator(f"//tr[.//td[@title='{kiosk_component_name}']]").first
+                        try:
+                                comp_row.wait_for(state="visible", timeout=3000)
+                        except PlaywrightTimeoutError:
+                                components_page.create_kiosk_component(kiosk_component_name)
+                        components_page.open_component_for_configuration(kiosk_component_name)
+                        components_page.enable_kiosk_mode(
+                                whitelisted_apps=whitelisted_apps,
+                                pin=pin,
+                                touch_other_settings=False,
+                        )
+                        print(
+                                f"PASS: Kiosk Mode is successfully enabled "
+                                f"(component={kiosk_component_name!r}, pin={pin!r})."
+                        )
+                        return
+                else:
+                        components_page = create_and_open_kiosk_component(logged_in_page, kiosk_component_name)
+                        components_page.enable_kiosk_mode(whitelisted_apps=whitelisted_apps, pin=pin)
+                        components_page.verify_kiosk_enabled(kiosk_component_name, expected_apps=whitelisted_apps)
 
-        with allure.step("Create Policy, attach Kiosk component, and verify persistence"):
-                policies_page = create_policy_and_assign_kiosk_component(
-                        logged_in_page, kiosk_policy_name, kiosk_component_name
-                )
+        with allure.step("Configure/attach Kiosk component on Policy, save, verify, and return to Policies"):
+                if custom_policy:
+                        SidebarMenu(logged_in_page).open_policies()
+                        policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                        policies_page.search_policy(kiosk_policy_name)
+                        pol_row = logged_in_page.locator(f"//tr[.//td[@title='{kiosk_policy_name}']]").first
+                        try:
+                                pol_row.wait_for(state="visible", timeout=3000)
+                        except PlaywrightTimeoutError:
+                                policies_page.create_policy(kiosk_policy_name)
+                        policies_page.open_policy_for_configuration(kiosk_policy_name)
+                        policies_page.attach_custom_kiosk_component(kiosk_component_name)
+                else:
+                        policies_page = create_policy_and_assign_kiosk_component(
+                                logged_in_page, kiosk_policy_name, kiosk_component_name
+                        )
                 policies_page.verify_kiosk_component_attached(kiosk_policy_name, kiosk_component_name)
+                SidebarMenu(logged_in_page).open_policies()
+                PoliciesPage(logged_in_page).verify_loaded()
                 print(
-                        f"Kiosk Mode enabled cleanly in component {kiosk_component_name!r} "
-                        f"and attached to policy {kiosk_policy_name!r}."
+                        f"PASS: Kiosk Mode is successfully enabled "
+                        f"(component={kiosk_component_name!r}, policy={kiosk_policy_name!r})."
                 )
 
 

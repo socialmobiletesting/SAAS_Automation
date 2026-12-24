@@ -182,41 +182,56 @@ class PolicyComponentsPage(BasePage):
     def create_kiosk_component(self, name: str) -> None:
         self._create_component(self.dropdown_kiosk_option, "Kiosk", name)
 
+    def _ensure_kiosk_apps_selected(self, whitelisted_apps: tuple[str, ...] | list[str]) -> None:
+        """Open App Icon Order if collapsed and select any missing `whitelisted_apps`."""
+        if not self.kiosk_select_apps_dropdown.is_visible():
+            self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")
+            self.expect_visible(self.kiosk_select_apps_dropdown, "Select apps dropdown")
+        for app_name in whitelisted_apps:
+            if not self._is_whitelisted_app_listed(app_name):
+                self._select_kiosk_app_from_dropdown(app_name)
+
     def enable_kiosk_mode(
         self,
         whitelisted_apps: tuple[str, ...] | list[str] = ("Settings",),
         pin: str = "1234",
+        touch_other_settings: bool = True,
     ) -> None:
-        """Enable Kiosk Mode launcher, set Exit PIN, add whitelisted apps, and save."""
+        """Ensure Kiosk Mode is ON with `pin`. Skips PIN/Update if already ON with matching PIN."""
         self.expect_visible(self.kiosk_enable_checkbox, "Enable Kiosk checkbox")
-        self.check_if_unchecked(self.kiosk_enable_checkbox, "Enable Kiosk")
+        kiosk_was_off = self.kiosk_enable_checkbox.locator("span[class*='_unchecked_']").count() > 0
+        if kiosk_was_off:
+            self.check_if_unchecked(self.kiosk_enable_checkbox, "Enable Kiosk")
 
         self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
-        self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
+        current_pin = self.kiosk_pin_input.input_value().strip()
+        needs_pin_update = kiosk_was_off or current_pin != pin
+        if needs_pin_update:
+            self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
+        else:
+            log.info(f"Kiosk Mode Exit PIN is already '{pin}' — OK, no change needed.")
 
-        if not self.kiosk_select_apps_dropdown.is_visible():
-            self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")
-            self.expect_visible(self.kiosk_select_apps_dropdown, "Select apps dropdown")
-
-        for app_name in whitelisted_apps:
-            app_option = self.page.locator(f"//span[normalize-space()='{app_name}']").first
-            if not app_option.is_visible():
-                self.click(self.kiosk_select_apps_dropdown, "Select apps dropdown")
-            try:
-                app_option.wait_for(state="visible", timeout=5000)
-            except PlaywrightTimeoutError as exc:
-                raise AssertionError(
-                    f"Kiosk app '{app_name}' not available in 'Select apps to add...' dropdown."
-                ) from exc
-            self.click(app_option, f"Kiosk app '{app_name}'")
+        if touch_other_settings:
+            self._ensure_kiosk_apps_selected(whitelisted_apps)
 
         self.screenshot("kiosk_component_configured")
-        self.click(self.update_button, "Update button")
-        self.page.wait_for_timeout(1000)
+        if needs_pin_update or (touch_other_settings and self.update_button.is_enabled()):
+            self.click(self.update_button, "Update button")
+            self.page.wait_for_timeout(1000)
 
-        if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
-            raise AssertionError(f"Failed to save Kiosk component: {self.form_error_banner.first.inner_text()}")
-        self.expect_visible(self.heading, "Policy Components heading after Update")
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                if not touch_other_settings and whitelisted_apps:
+                    self._ensure_kiosk_apps_selected(whitelisted_apps)
+                    self.click(self.update_button, "Update button")
+                    self.page.wait_for_timeout(1000)
+                if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                    raise AssertionError(
+                        f"Failed to save Kiosk component: {self.form_error_banner.first.inner_text()}"
+                    )
+            self.expect_visible(self.heading, "Policy Components heading after Update")
+        else:
+            self.menu.open_policy_components()
+            self.expect_visible(self.heading, "Policy Components heading (already configured)")
 
     def _open_and_assert_kiosk_enabled(self, name: str | None = None) -> str:
         """Open Kiosk component `name` (or newest Kiosk component) and assert Enable Kiosk is checked."""
@@ -245,12 +260,7 @@ class PolicyComponentsPage(BasePage):
             if not self.kiosk_select_apps_dropdown.is_visible():
                 self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")
             self.expect_visible(self.kiosk_order_list, "App Icon Order listed apps container")
-            missing = []
-            for app in expected_apps:
-                try:
-                    expect(self.kiosk_order_list).to_contain_text(app, timeout=5000)
-                except AssertionError:
-                    missing.append(app)
+            missing = [app for app in expected_apps if not self._is_whitelisted_app_listed(app)]
             if missing:
                 listed_texts = sorted({
                     text.strip()
@@ -456,6 +466,32 @@ class PolicyComponentsPage(BasePage):
         except AssertionError:
             return False
 
+    def _select_kiosk_app_from_dropdown(self, app_name: str) -> None:
+        """Select `app_name` (or its known alias) from the Kiosk 'Select apps to add...' dropdown."""
+        candidates = self._KIOSK_APP_ALIASES.get(app_name.strip().lower(), (app_name,))
+        pattern = re.compile(
+            r"^\s*(?:" + "|".join(re.escape(candidate) for candidate in candidates) + r")\s*$",
+            re.IGNORECASE,
+        )
+        app_option = self.page.locator("span").filter(has_text=pattern).last
+        if not app_option.is_visible():
+            self.click(self.kiosk_select_apps_dropdown, "Select apps dropdown")
+        try:
+            app_option.wait_for(state="visible", timeout=5000)
+        except PlaywrightTimeoutError as exc:
+            listed_texts = sorted({
+                text.strip()
+                for text in self.kiosk_order_list.locator(
+                    "span[class*='_appName_'], span[class*='_packageName_']"
+                ).all_inner_texts()
+                if text.strip()
+            }) if self.kiosk_order_list.count() > 0 else []
+            raise AssertionError(
+                f"Kiosk app '{app_name}' not available in 'Select apps to add...' dropdown "
+                f"(currently listed in App Icon Order: {listed_texts})."
+            ) from exc
+        self.click(app_option, f"Kiosk app '{app_name}'")
+
     def ensure_kiosk_whitelisted_apps(
         self,
         whitelisted_apps: tuple[str, ...] | list[str],
@@ -472,29 +508,10 @@ class PolicyComponentsPage(BasePage):
             self.expect_visible(self.kiosk_select_apps_dropdown, "Select apps dropdown")
 
         added = False
-        dropdown_scope = self.page.locator("div[class*='_kioskAppsOrderList_'] div[class*='_dropdown_']")
         for app_name in apps:
             if self._is_whitelisted_app_listed(app_name):
                 continue
-            app_pattern = re.compile(rf"^\s*{re.escape(app_name)}\s*$", re.IGNORECASE)
-            app_option = dropdown_scope.locator("span").filter(has_text=app_pattern).first
-            if not app_option.is_visible():
-                self.click(self.kiosk_select_apps_dropdown, "Select apps dropdown")
-            try:
-                app_option.wait_for(state="visible", timeout=5000)
-            except PlaywrightTimeoutError as exc:
-                listed_texts = sorted({
-                    text.strip()
-                    for text in self.kiosk_order_list.locator(
-                        "span[class*='_appName_'], span[class*='_packageName_']"
-                    ).all_inner_texts()
-                    if text.strip()
-                }) if self.kiosk_order_list.count() > 0 else []
-                raise AssertionError(
-                    f"Kiosk app '{app_name}' not available in 'Select apps to add...' dropdown "
-                    f"(currently listed in App Icon Order: {listed_texts})."
-                ) from exc
-            self.click(app_option, f"Kiosk app '{app_name}'")
+            self._select_kiosk_app_from_dropdown(app_name)
             added = True
 
         if added or always_update:

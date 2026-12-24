@@ -78,20 +78,25 @@ class PoliciesPage(BasePage):
             raise AssertionError("Kiosk tab is not available on Policy configuration.") from exc
         self.click(self.tabs_header_kiosk, "Kiosk tabs header")
         self.expect_visible(self.dropdown_menu_kiosk, "Kiosk dropdown header")
-        self.click(self.kiosk_component_dropdown, "Select Kiosk Component dropdown")
+        if component_name not in self.kiosk_component_dropdown.inner_text().strip():
+            self.click(self.kiosk_component_dropdown, "Select Kiosk Component dropdown")
 
-        component_option = self.page.locator(f"//span[normalize-space()='{component_name}']").last
-        try:
-            component_option.wait_for(state="visible", timeout=5000)
-        except PlaywrightTimeoutError as exc:
-            raise AssertionError(
-                f"Kiosk component '{component_name}' not found in Policy Kiosk dropdown."
-            ) from exc
-        self.click(component_option, f"'{component_name}' Kiosk option")
+            component_option = self.page.locator(f"//span[normalize-space()='{component_name}']").last
+            try:
+                component_option.wait_for(state="visible", timeout=5000)
+            except PlaywrightTimeoutError as exc:
+                raise AssertionError(
+                    f"Kiosk component '{component_name}' not found in Policy Kiosk dropdown."
+                ) from exc
+            self.click(component_option, f"'{component_name}' Kiosk option")
         expect(self.kiosk_component_dropdown).to_contain_text(component_name, timeout=5000)
         self.screenshot("policy_kiosk_attached")
-        self.click(self.update_button, "Update button")
-        self.expect_visible(self.heading, "Policies heading after Update")
+        if self.update_button.is_enabled():
+            self.click(self.update_button, "Update button")
+            self.expect_visible(self.heading, "Policies heading after Update")
+        else:
+            self.menu.open_policies()
+            self.expect_visible(self.heading, "Policies heading (no changes needed)")
 
     def refresh_policy_version(self, policy_name: str, kiosk_component_name: str | None = None) -> None:
         """Open `policy_name` in Policies, ensure `kiosk_component_name` (if given), and click Update to push new version."""
