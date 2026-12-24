@@ -155,12 +155,16 @@ def test_kiosk_whitelisted_apps_listed(logged_in_page):
             2. Navigate to Management > Feature Phone > Policy Components.
             3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME` env var, or newest Kiosk row).
             4. If Enable Kiosk is OFF, turn it ON; expand App Icon Order, add any missing
-               `KIOSK_WHITELISTED_APPS`, Update if changed, and verify all apps are listed.
+               `KIOSK_WHITELISTED_APPS`, click Update if changed, and verify all apps are listed.
+            5. Open `Policies` -> `POLICY_NAME` (default `'dev'`), attach `checked_name` under Kiosk
+               tab, click Update (if enabled), and verify attachment.
 
         Expected Results:
-            Passes once Enable Kiosk is ON and every app in `KIOSK_WHITELISTED_APPS` is listed.
+            Passes once Enable Kiosk is ON, every app in `KIOSK_WHITELISTED_APPS` is listed, and
+            the target Policy is updated with the Kiosk component attached.
         """
         target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        target_policy = os.getenv("POLICY_NAME", "").strip() or "dev"
         expected_apps = settings.test_data.kiosk_whitelisted_apps
         pin = (
                 os.getenv("KIOSK_EXIT_PIN", "").strip()
@@ -168,7 +172,7 @@ def test_kiosk_whitelisted_apps_listed(logged_in_page):
                 or "1234"
         )
 
-        with allure.step("Open Kiosk component, ensure ON, add missing whitelisted apps, and verify"):
+        with allure.step("Open Kiosk component, ensure ON, add missing whitelisted apps, and save"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
@@ -178,7 +182,18 @@ def test_kiosk_whitelisted_apps_listed(logged_in_page):
                         enable_kiosk_if_off=True,
                         pin=pin,
                 )
-                print(f"Whitelisted apps {list(expected_apps)} are listed in Kiosk component {checked_name!r}.")
+
+        with allure.step(f"Attach '{checked_name}' to policy '{target_policy}', update, and verify"):
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                policies_page.refresh_policy_version(target_policy, kiosk_component_name=checked_name)
+                policies_page.verify_kiosk_component_attached(target_policy, checked_name)
+                SidebarMenu(logged_in_page).open_policies()
+                PoliciesPage(logged_in_page).verify_loaded()
+                print(
+                        f"Whitelisted apps {list(expected_apps)} are listed in Kiosk component "
+                        f"{checked_name!r} and policy {target_policy!r} is updated."
+                )
 
 
 @allure.feature("Kiosk Mode")

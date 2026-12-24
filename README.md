@@ -71,8 +71,8 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "Kiosk Mode: Create Kiosk component, enable Kiosk Mode, attach to Policy, and save (avisek-team)"
 $env:BASE_URL="https://avisek-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="avisek.saha@nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@1234"; pytest tests/web/test_webapp.py::test_enable_kiosk_mode_via_web -q -s
 
-"Kiosk Mode: Add whitelisted apps (NEXA SCOUT / Settings) and verify they are listed on Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_whitelisted_apps_listed -q -s
+"Kiosk Mode: Add whitelisted apps (NEXA SCOUT / Settings), update component & Policy (POLICY_NAME), and verify on Web"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_whitelisted_apps_listed -q -s
 
 "Kiosk Mode: Verify Show Notifications toggle is ON in Kiosk component via Web"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_show_notifications_enabled -q -s
