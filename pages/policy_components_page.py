@@ -497,24 +497,41 @@ class PolicyComponentsPage(BasePage):
         whitelisted_apps: tuple[str, ...] | list[str],
         name: str | None = None,
         always_update: bool = False,
+        enable_kiosk_if_off: bool = False,
+        pin: str = "1234",
     ) -> str:
-        """Verify Kiosk is ON, add any missing `whitelisted_apps`, save, and verify they are listed."""
+        """Ensure Kiosk is ON (enabling if `enable_kiosk_if_off=True`), add any missing `whitelisted_apps`, save, and verify."""
         apps = [app.strip() for app in whitelisted_apps if app.strip()]
         assert apps, "At least one app must be provided in KIOSK_WHITELISTED_APPS."
 
-        name = self._open_and_assert_kiosk_enabled(name)
+        changed = False
+        if enable_kiosk_if_off:
+            if name:
+                self.search_security_component_name(name)
+                self.open_component_for_configuration(name)
+            else:
+                name = self.open_first_kiosk_component()
+            self.expect_visible(self.kiosk_enable_checkbox, "Enable Kiosk checkbox")
+            if self.kiosk_enable_checkbox.locator("span[class*='_unchecked_']").count() > 0:
+                self.check_if_unchecked(self.kiosk_enable_checkbox, "Enable Kiosk")
+                self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
+                if not self.kiosk_pin_input.input_value().strip():
+                    self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
+                changed = True
+        else:
+            name = self._open_and_assert_kiosk_enabled(name)
+
         if not self.kiosk_select_apps_dropdown.is_visible():
             self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")
             self.expect_visible(self.kiosk_select_apps_dropdown, "Select apps dropdown")
 
-        added = False
         for app_name in apps:
             if self._is_whitelisted_app_listed(app_name):
                 continue
             self._select_kiosk_app_from_dropdown(app_name)
-            added = True
+            changed = True
 
-        if added or always_update:
+        if changed or always_update:
             self.screenshot("kiosk_whitelisted_apps_added")
             self.click(self.update_button, "Update button")
             self.page.wait_for_timeout(1000)

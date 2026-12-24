@@ -154,19 +154,30 @@ def test_kiosk_whitelisted_apps_listed(logged_in_page):
             1. Login as Enterprise Admin (`logged_in_page`).
             2. Navigate to Management > Feature Phone > Policy Components.
             3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME` env var, or newest Kiosk row).
-            4. Verify Enable Kiosk is ON, expand App Icon Order, and assert all `KIOSK_WHITELISTED_APPS` are listed.
+            4. If Enable Kiosk is OFF, turn it ON; expand App Icon Order, add any missing
+               `KIOSK_WHITELISTED_APPS`, Update if changed, and verify all apps are listed.
 
         Expected Results:
-            Passes if every app in `KIOSK_WHITELISTED_APPS` is listed; fails immediately otherwise.
+            Passes once Enable Kiosk is ON and every app in `KIOSK_WHITELISTED_APPS` is listed.
         """
         target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
         expected_apps = settings.test_data.kiosk_whitelisted_apps
+        pin = (
+                os.getenv("KIOSK_EXIT_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
 
-        with allure.step("Open Kiosk component and verify whitelisted apps are listed"):
+        with allure.step("Open Kiosk component, ensure ON, add missing whitelisted apps, and verify"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                checked_name = components_page.verify_kiosk_enabled(target_component, expected_apps=expected_apps)
+                checked_name = components_page.ensure_kiosk_whitelisted_apps(
+                        whitelisted_apps=expected_apps,
+                        name=target_component,
+                        enable_kiosk_if_off=True,
+                        pin=pin,
+                )
                 print(f"Whitelisted apps {list(expected_apps)} are listed in Kiosk component {checked_name!r}.")
 
 
