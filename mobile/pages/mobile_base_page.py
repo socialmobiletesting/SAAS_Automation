@@ -83,6 +83,20 @@ class MobileBasePage:
         except Exception:
             return False
 
+    def is_element_present_fast(self, uiautomator_selector: str, timeout_s: float = 0.2) -> bool:
+        """Non-blocking visibility check using temporary `timeout_s` implicit wait."""
+        self.driver.implicitly_wait(timeout_s)
+        try:
+            return self.driver.find_element(AppiumBy.ANDROID_UIAUTOMATOR, uiautomator_selector).is_displayed()
+        except Exception:
+            return False
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+
+    def is_text_present_fast(self, text: str, timeout_s: float = 0.2) -> bool:
+        """Non-blocking text visibility check using temporary `timeout_s` implicit wait."""
+        return self.is_element_present_fast(f'new UiSelector().text("{text}")', timeout_s=timeout_s)
+
     def wait_visible(self, by: str, value: str, description: str):
         with allure.step(f"Verify visible (mobile): {description}"):
             element = self.wait.until(EC.visibility_of_element_located((by, value)))

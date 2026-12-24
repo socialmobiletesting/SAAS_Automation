@@ -183,6 +183,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Policy Sync: Enable Developer Options & USB Debugging on Web, push Policy to device, and verify policy name on Scout"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_check_policy_version_matches -q -s
 
+"E2E Kiosk Sync & Applied: Apply/check Kiosk on Web (dev-kiosk-1), poll SCOUT Information every 10s (up to 3 min) until Policy Name & Version match Web, and verify Kiosk on device"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_mode_policy_version_sync_and_applied_e2e -q -s
+
 "E2E Kiosk (TC 59): Set Kiosk Exit PIN on Web, sync device, and exit Kiosk Mode using PIN on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:KIOSK_EXIT_PIN="1234"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_exit_with_pin -q -s
 

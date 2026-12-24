@@ -867,6 +867,91 @@ def test_safeguard_activation_off_no_pin_e2e(logged_in_page, request) -> None:
                 )
 
 
+@allure.feature("Kiosk Mode")
+@allure.story("E2E Kiosk Sync: Apply/check Kiosk on Web, wait up to 3 min for SCOUT Information policy/version match (poll 10s), and verify Kiosk on device")
+@pytest.mark.e2e
+def test_kiosk_mode_policy_version_sync_and_applied_e2e(logged_in_page, request) -> None:
+        """
+        E2E Kiosk Flow:
+            1. Web: Open `KIOSK_COMPONENT_NAME` (e.g. `dev-kiosk-1`) in Policy Components, ensure
+               Kiosk is enabled with PIN `1234` (without touching other settings or editing Policies).
+               If `POLICY_NAME` is provided (e.g. `dev`), read its Web Version from the Policies table.
+            2. Device: Open Sonim SCOUT -> Support (`com.sonim.scout:id/support`) ->
+               `SCOUT Information`, read `tvIotPolicyName` and `tvIotPolicyVersion` (resolving Web
+               policy version if `POLICY_NAME` was omitted), and poll every 10s for up to 3 minutes
+               until device Policy Name & Version match Web.
+            3. Device: Once synced, press Home and verify the device is in Kiosk mode.
+        """
+        kiosk_component_name = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        policy_name = os.getenv("POLICY_NAME", "").strip() or None
+        pin = (
+                os.getenv("KIOSK_EXIT_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
+        sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
+        poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
+        whitelisted_apps = settings.test_data.kiosk_whitelisted_apps
+
+        with allure.step("1. Web: Ensure Kiosk component is enabled with Exit PIN and read Web Policy version"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                if kiosk_component_name:
+                        components_page.search_security_component_name(kiosk_component_name)
+                        comp_row = logged_in_page.locator(f"//tr[.//td[@title='{kiosk_component_name}']]").first
+                        try:
+                                comp_row.wait_for(state="visible", timeout=3000)
+                        except Exception:
+                                components_page.create_kiosk_component(kiosk_component_name)
+                        components_page.open_component_for_configuration(kiosk_component_name)
+                        comp_name = kiosk_component_name
+                else:
+                        comp_name = components_page.open_first_kiosk_component()
+
+                components_page.enable_kiosk_mode(
+                        whitelisted_apps=whitelisted_apps,
+                        pin=pin,
+                        touch_other_settings=False,
+                )
+
+                web_version = None
+                if policy_name:
+                        SidebarMenu(logged_in_page).open_policies()
+                        policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                        web_version = policies_page.get_policy_version(policy_name)
+
+        with allure.step("2. Device: Check SCOUT Information Policy Name & Version and wait up to 3 min (poll 10s) to match Web"):
+                scout_page = request.getfixturevalue("scout_page")
+                if not policy_name or web_version is None:
+                        dev_policy_name, _ = scout_page.read_scout_policy_info()
+                        policy_name = policy_name or dev_policy_name
+                        SidebarMenu(logged_in_page).open_policies()
+                        policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                        web_version = policies_page.get_policy_version(policy_name)
+
+                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
+                        expected_policy_name=policy_name,
+                        expected_policy_version=web_version,
+                        timeout_s=sync_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                )
+                allure.attach(
+                        f"Component: {comp_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n"
+                        f"Device Policy: {synced_name}\nDevice Version: {synced_version}",
+                        name="Web vs Device Policy Version Match",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        with allure.step("3. Device: Verify device is in Kiosk mode after Policy Name & Version match"):
+                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
+                print(
+                        f"E2E Kiosk Mode Sync & Applied PASSED: component={comp_name!r}, "
+                        f"policy={synced_name!r}, web_version={web_version!r}, "
+                        f"device_version={synced_version!r}, in_kiosk={in_kiosk}"
+                )
+
+
 
 
 

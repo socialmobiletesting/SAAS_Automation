@@ -1,7 +1,7 @@
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
-from pages.base_page import BasePage
+from pages.base_page import BasePage, log
 from pages.components.sidebar_menu import SidebarMenu
 
 
@@ -122,6 +122,30 @@ class PoliciesPage(BasePage):
             raise AssertionError(
                 f"Expected Kiosk component '{component_name}' attached to policy '{policy_name}', got {selected!r}"
             ) from exc
+
+    def get_policy_version(self, policy_name: str) -> str:
+        """Search `policy_name` in Policies table and return its Version column value (th:nth-child(3))."""
+        self.search_policy(policy_name)
+        row = self.page.locator(f"//tbody/tr[.//td[@title='{policy_name}']]").first
+        try:
+            row.wait_for(state="visible", timeout=self.timeout)
+        except PlaywrightTimeoutError as exc:
+            raise AssertionError(f"Policy '{policy_name}' not found in Policies table.") from exc
+
+        version_col_idx = 2  # Default 3rd column (table > thead > tr > th:nth-child(3))
+        headers = self.page.locator("div[class*='_tableHolder_'] table thead tr th")
+        for idx in range(headers.count()):
+            if "version" in headers.nth(idx).inner_text().strip().lower():
+                version_col_idx = idx
+                break
+
+        version_cell = row.locator("td").nth(version_col_idx)
+        self.expect_visible(version_cell, f"Version cell for policy '{policy_name}'")
+        version_text = version_cell.inner_text().strip()
+        assert version_text, f"Version cell is empty for policy '{policy_name}'."
+        log.info(f"Web Policy '{policy_name}' table Version: {version_text!r}")
+        self.screenshot("policy_version_checked")
+        return version_text
 
     def delete_policy(self, name: str) -> None:
         """Delete policy `name` via confirmation modal."""

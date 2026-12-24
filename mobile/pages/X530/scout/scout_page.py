@@ -41,6 +41,10 @@ class ScoutPage(MobileBasePage):
         self.scout_information_policy_name = 'new UiSelector().text("Policy Name")'
         # self.scout_information_policy_name_sibling = "//android.widget.TextView[@text='Policy Name']/following-sibling::android.widget.TextView"
         self.scout_information_policy_name_value = 'new UiSelector().resourceId("com.sonim.scout:id/tvIotPolicyName")'
+        self.scout_information_policy_version_value = (
+            'new UiSelector().resourceId("com.sonim.scout:id/tvIotPolicyVersion")'
+        )
+        self.scout_alert_title = 'new UiSelector().resourceId("android:id/alertTitle")'
         
         # Unique reference locators used only to identify which Scout home
         # tab (Setup / Utilities / Support) is currently on screen — each
@@ -317,6 +321,18 @@ class ScoutPage(MobileBasePage):
         # Locators (UiAutomator2 selectors) — fill in as real screens/options
         # are captured. e.g. self.some_option = 'new UiSelector().text("Some Option")'
 
+    def dismiss_alert_if_present(self, max_attempts: int = 3) -> bool:
+        """Dismiss modal alerts (e.g. 'Sonim AppKey Policy', android:id/alertTitle) with soft_right (362)."""
+        dismissed = False
+        for _ in range(max_attempts):
+            if not self.is_element_present_fast(self.scout_alert_title, timeout_s=0.2):
+                break
+            log.info("Alert dialog detected (android:id/alertTitle) — pressing soft_right (362) to dismiss.")
+            self.adb.press_key("soft_right")
+            time.sleep(0.3)
+            dismissed = True
+        return dismissed
+
     # -- Scout app navigation ------------------------------------------
     def open_scout(self) -> None:
         """Launch the Scout app via its launcher activity.
@@ -327,6 +343,8 @@ class ScoutPage(MobileBasePage):
         """
         self.adb.force_stop(SCOUT_PACKAGE)
         self.adb.run("shell", "monkey", "-p", SCOUT_PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+        time.sleep(0.5)
+        self.dismiss_alert_if_present()
 
     def is_installed(self) -> bool:
         """Confirm Scout is actually installed on the connected device."""
@@ -377,16 +395,162 @@ class ScoutPage(MobileBasePage):
             f"Expected policy name '{policy_name}' but found '{actual_policy_name}'"
         )
 
+    @staticmethod
+    def _normalize_policy_version(version_text: str) -> str:
+        """Extract canonical numeric/stripped version token (e.g. 'v235' -> '235')."""
+        cleaned = (version_text or "").strip()
+        match = re.search(r"\d+", cleaned)
+        return str(int(match.group(0))) if match else cleaned.lower()
+
+    def _read_current_scout_information_fields(self) -> tuple[str, str]:
+        """Read (tvIotPolicyName, tvIotPolicyVersion) while already on SCOUT Information."""
+        policy_name_el = self.find_with_scroll(
+            self.scout_information_policy_name_value, "SCOUT Information Policy Name (tvIotPolicyName)"
+        )
+        policy_ver_el = self.find_with_scroll(
+            self.scout_information_policy_version_value, "SCOUT Information Policy Version (tvIotPolicyVersion)"
+        )
+        actual_name = (policy_name_el.text or "").strip()
+        actual_version = (policy_ver_el.text or "").strip()
+        log.info(
+            f"SCOUT Information -> tvIotPolicyName={actual_name!r}, tvIotPolicyVersion={actual_version!r}"
+        )
+        return actual_name, actual_version
+
+    def _try_trigger_scout_sync(self) -> None:
+        """Best-effort Menu -> Sync trigger from Scout home tabs."""
+        try:
+            self.adb.press_key("menu")
+            if self.is_text_present_fast("Sync", timeout_s=0.5):
+                self.tap_uiautomator(self.scout_user_sync, "Sync")
+                time.sleep(1.5)
+            else:
+                self.adb.press_key("back")
+        except Exception as exc:
+            log.info(f"Best-effort Scout Sync skipped: {exc}")
+
+    def read_scout_policy_info(self, trigger_sync: bool = False) -> tuple[str, str]:
+        """Open Sonim SCOUT -> Support tab (`com.sonim.scout:id/support`) -> SCOUT Information and return (name, version)."""
+        self.open_scout()
+        self.navigate_to_scout_menu("support")
+        assert self.is_element_present_fast(self.scout_support_tab, timeout_s=1.0), (
+            "Scout Support tab (com.sonim.scout:id/support) not visible"
+        )
+        if trigger_sync:
+            self._try_trigger_scout_sync()
+            if not self.is_element_present_fast(self.scout_information, timeout_s=0.5):
+                self.navigate_to_scout_menu("support")
+        self.tap_with_scroll(self.scout_information, "SCOUT Information")
+        return self._read_current_scout_information_fields()
+
+    def wait_and_verify_policy_version_synced(
+        self,
+        expected_policy_name: str,
+        expected_policy_version: str,
+        timeout_s: int = 180,
+        poll_interval_s: int = 10,
+    ) -> tuple[str, str]:
+        """
+        Verify SCOUT Information Policy Name & Version match Web; if not yet synced (e.g. device
+        version is less than Web version), poll every `poll_interval_s` (10s) for up to `timeout_s` (3 min).
+        """
+        expected_name_norm = expected_policy_name.strip()
+        expected_ver_norm = self._normalize_policy_version(expected_policy_version)
+
+        already_on_info = (
+            self.is_element_present_fast(self.scout_information_policy_name_value, timeout_s=0.1)
+            and self.is_element_present_fast(self.scout_information_policy_version_value, timeout_s=0.1)
+        )
+        actual_name, actual_version = (
+            self._read_current_scout_information_fields()
+            if already_on_info
+            else self.read_scout_policy_info(trigger_sync=False)
+        )
+
+        actual_ver_norm = self._normalize_policy_version(actual_version)
+        if actual_name == expected_name_norm and actual_ver_norm == expected_ver_norm:
+            log.info(
+                f"Device policy & version already match Web: policy={actual_name!r}, version={actual_version!r}"
+            )
+            return actual_name, actual_version
+
+        deadline = time.monotonic() + timeout_s
+        attempt = 0
+        while time.monotonic() < deadline:
+            attempt += 1
+            remaining = max(0, int(deadline - time.monotonic()))
+            log.info(
+                f"Sync check {attempt} ({remaining}s left): device has policy={actual_name!r}, "
+                f"version={actual_version!r}; waiting for Web policy={expected_name_norm!r}, "
+                f"version={expected_policy_version!r} — sleeping {poll_interval_s}s..."
+            )
+            time.sleep(poll_interval_s)
+
+            # Return to Scout Support tab cleanly and trigger Sync every 3rd poll (~30s) or on attempt 1
+            self.adb.press_key("back")
+            if not self.is_element_present_fast(self.scout_support_tab, timeout_s=0.5):
+                self.open_scout()
+                self.navigate_to_scout_menu("support")
+            elif self.get_current_scout_menu() != "support":
+                self.navigate_to_scout_menu("support")
+
+            if attempt == 1 or attempt % 3 == 0:
+                self._try_trigger_scout_sync()
+                self.dismiss_alert_if_present()
+                if self.get_current_scout_menu() != "support":
+                    self.navigate_to_scout_menu("support")
+
+            self.dismiss_alert_if_present()
+            self.tap_with_scroll(self.scout_information, "SCOUT Information")
+            actual_name, actual_version = self._read_current_scout_information_fields()
+            actual_ver_norm = self._normalize_policy_version(actual_version)
+            if actual_name == expected_name_norm and actual_ver_norm == expected_ver_norm:
+                log.info(
+                    f"Device policy synced cleanly after {attempt * poll_interval_s}s: "
+                    f"policy={actual_name!r}, version={actual_version!r}"
+                )
+                return actual_name, actual_version
+
+        raise AssertionError(
+            f"Policy/version did not sync within {timeout_s}s: expected policy={expected_name_norm!r}, "
+            f"version={expected_policy_version!r}; last observed policy={actual_name!r}, "
+            f"version={actual_version!r}"
+        )
+
+    def verify_kiosk_mode_applied_after_sync(self, wait_timeout_s: int = 20) -> bool:
+        """Press Home and confirm Kiosk mode (`com.sonim.kiosk:id/parentLayout`) is active."""
+        deadline = time.monotonic() + wait_timeout_s
+        while True:
+            if self.is_kiosk_applied():
+                return True
+            if time.monotonic() >= deadline:
+                raise AssertionError("Device is not in Kiosk mode after policy version sync")
+            time.sleep(2)
+
     def get_current_scout_menu(self) -> str:
         """Identify which Scout home tab (Setup, Utilities, or Support) is
-        currently displayed, using each tab's unique reference element."""
+        currently displayed, using fast zero-wait checks for responsiveness."""
 
-        if self.is_element_present(self.scout_setup_safeguard_option) or self.is_element_present(self.scout_setup_mdmhelper_option):
-            return "setup"
-        if self.is_element_present(self.scout_utilities_contacttransfer_option) or self.is_element_present(self.scout_utilities_messages_option) or self.is_element_present(self.scout_utilities_usbcconnect_option):
-            return "utilities"
-        if self.is_element_present(self.scout_support_remotesupport_option) or self.is_element_present(self.scout_support_supportcontact_option):
-            return "support"
+        for attempt in range(4):
+            if (
+                self.is_element_present_fast(self.scout_setup_safeguard_option, 0.0)
+                or self.is_element_present_fast(self.scout_setup_mdmhelper_option, 0.0)
+            ):
+                return "setup"
+            if (
+                self.is_element_present_fast(self.scout_utilities_contacttransfer_option, 0.0)
+                or self.is_element_present_fast(self.scout_utilities_messages_option, 0.0)
+                or self.is_element_present_fast(self.scout_utilities_usbcconnect_option, 0.0)
+            ):
+                return "utilities"
+            if (
+                self.is_element_present_fast(self.scout_support_remotesupport_option, 0.0)
+                or self.is_element_present_fast(self.scout_support_supportcontact_option, 0.0)
+            ):
+                return "support"
+            self.dismiss_alert_if_present()
+            if attempt < 3:
+                time.sleep(0.35)
         raise AssertionError("Could not determine which Scout page is currently displayed")
 
     def navigate_to_scout_menu(self, target_page: str) -> None:
@@ -1074,9 +1238,12 @@ class ScoutPage(MobileBasePage):
         log.info(f"DEBUG kiosk_information present immediately: {self.is_element_present(self.scout_setup_kiosk_option)}")
 
     def is_kiosk_applied(self) -> bool:
-        """Return True when the Kiosk layout is visible on the device, else False."""
+        """Dismiss any blocking alert, press Home, and quickly return whether Kiosk layout is visible."""
+        self.dismiss_alert_if_present()
         self.adb.press_key("home")
-        in_kiosk = self.is_element_present(self.kiosk_parent_layout)
+        if self.dismiss_alert_if_present():
+            self.adb.press_key("home")
+        in_kiosk = self.is_element_present_fast(self.kiosk_parent_layout, timeout_s=1.5)
         log.info(f"Device Kiosk mode applied: {in_kiosk}")
         return in_kiosk
 
