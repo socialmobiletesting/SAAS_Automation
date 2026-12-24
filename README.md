@@ -74,8 +74,8 @@ $env:BASE_URL="https://avisek-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME
 "Kiosk Mode: Add whitelisted apps (NEXA SCOUT / Settings), update component & Policy (POLICY_NAME), and verify on Web"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_whitelisted_apps_listed -q -s
 
-"Kiosk Mode: Verify Show Notifications toggle is ON in Kiosk component via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_show_notifications_enabled -q -s
+"Kiosk Mode: Ensure Kiosk & Show Notifications are ON and updated via Web"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_show_notifications_enabled -q -s
 
 "Kiosk Mode (TC 56 / TC 57): Enable Kiosk Schedule and set Start Time & End Time via Web"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:KIOSK_START_TIME="11:15"; $env:KIOSK_END_TIME="11:17"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_schedule_set_time -q -s
@@ -195,8 +195,8 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Kiosk (TC 57): Enable Kiosk Schedule Start/End time on Web and verify auto enable & auto exit on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:KIOSK_START_TIME="13:05"; $env:KIOSK_END_TIME="13:07"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_schedule_auto_enable_disable -q -s
 
-"E2E Kiosk Notifications: Enable Show Notifications on Web and verify Notification Bar is accessible in Kiosk Mode on device"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_notifications_e2e -q -s
+"E2E Kiosk Notifications: Enable Kiosk & Show Notifications on Web, update Policy & check Version sync on SCOUT Information, verify Kiosk & Notification Bar on device"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_notifications_e2e -q -s
 
 "E2E Kiosk Whitelisted Apps: Enable Kiosk & add apps on Web, update Policy & check Version sync on SCOUT Information, verify Kiosk applied & whitelisted apps on Homescreen"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_whitelisted_apps_e2e -q -s

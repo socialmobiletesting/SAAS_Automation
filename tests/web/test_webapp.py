@@ -129,20 +129,32 @@ def test_kiosk_show_notifications_enabled(logged_in_page):
         Test Steps:
             1. Login as Enterprise Admin (`logged_in_page`).
             2. Navigate to Management > Feature Phone > Policy Components.
-            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME` env var, or newest Kiosk row).
-            4. Check whether Enable Kiosk and 'Show Notifications' are ticked (`_checked_`).
+            3. Open target Kiosk component (`KIOSK_COMPONENT_NAME` or newest Kiosk row).
+            4. If Enable Kiosk is OFF, turn it ON; ensure 'Show Notifications' is ON, click
+               Update if changed, and verify it remains ON (without touching Policies).
 
         Expected Results:
-            Passes if 'Show Notifications' is ticked/ON; fails immediately if OFF/unticked.
+            Passes once Enable Kiosk and 'Show Notifications' are ON and saved cleanly.
         """
         target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        pin = (
+                os.getenv("KIOSK_EXIT_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
 
-        with allure.step("Open Kiosk component and verify 'Show Notifications' is checked"):
+        with allure.step("Open Kiosk component, ensure Kiosk + Show Notifications are ON, and save"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                checked_name = components_page.verify_kiosk_show_notifications_enabled(target_component)
-                print(f"'Show Notifications' is ON/checked in Kiosk component {checked_name!r}.")
+                checked_name = components_page.enable_kiosk_show_notifications(
+                        name=target_component,
+                        enable_kiosk_if_off=True,
+                        pin=pin,
+                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
+                )
+
+        print(f"'Show Notifications' is ON/checked in Kiosk component {checked_name!r}.")
 
 
 @allure.feature("Kiosk Mode")

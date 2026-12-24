@@ -1295,7 +1295,7 @@ class ScoutPage(MobileBasePage):
 
     def is_kiosk_notification_icon_present(self) -> bool:
         """Return True if the Kiosk notification icon is visible on the Kiosk homescreen."""
-        return self.is_element_present(self.kiosk_notification_icon)
+        return self.is_element_present_fast(self.kiosk_notification_icon, timeout_s=0.3)
 
     def open_and_verify_kiosk_notifications(self, wait_timeout_s: int = 25) -> None:
         """Verify Kiosk mode is active, wait for notification icon, tap it, and confirm notifications open."""
@@ -1306,14 +1306,14 @@ class ScoutPage(MobileBasePage):
                 raise AssertionError(
                     "Kiosk notification icon (com.sonim.kiosk:id/notificationIV) is not visible"
                 )
-            time.sleep(2)
+            time.sleep(1.5)
             self.adb.press_key("home")
         self.tap_uiautomator(self.kiosk_notification_icon, "Kiosk Notification icon")
 
         opened = (
-            self.is_element_present(self.kiosk_notification_shade)
-            or self.is_element_present(self.kiosk_notification_text)
-            or not self.is_element_present(self.kiosk_notification_icon)
+            self.is_element_present_fast(self.kiosk_notification_shade, timeout_s=1.0)
+            or self.is_element_present_fast(self.kiosk_notification_text, timeout_s=0.5)
+            or not self.is_element_present_fast(self.kiosk_notification_icon, timeout_s=0.5)
         )
         assert opened, "Notification panel did not open after tapping Kiosk notification icon"
         log.info("Kiosk notification panel opened and verified.")

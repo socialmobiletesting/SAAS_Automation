@@ -73,7 +73,7 @@ class PoliciesPage(BasePage):
     def attach_custom_kiosk_component(self, component_name: str) -> None:
         """Select the Kiosk tab in Policy configuration, attach `component_name`, and save."""
         try:
-            self.tabs_header_kiosk.wait_for(state="visible", timeout=5000)
+            self.tabs_header_kiosk.wait_for(state="visible", timeout=self.timeout)
         except PlaywrightTimeoutError as exc:
             raise AssertionError("Kiosk tab is not available on Policy configuration.") from exc
         self.click(self.tabs_header_kiosk, "Kiosk tabs header")

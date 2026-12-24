@@ -317,21 +317,59 @@ class PolicyComponentsPage(BasePage):
         self.screenshot("kiosk_show_notifications_on")
         return name
 
-    def enable_kiosk_show_notifications(self, name: str | None = None) -> str:
-        """Open Kiosk component `name`, fail if Kiosk is OFF, ensure Show Notifications is ON, click Update, and verify."""
-        name = self._open_and_assert_kiosk_enabled(name)
+    def _open_and_enable_kiosk_if_off(self, name: str | None = None, pin: str = "1234") -> tuple[str, bool]:
+        """Open Kiosk component `name` (or newest Kiosk row) and enable Kiosk (+ fill empty PIN) if OFF."""
+        if name:
+            self.search_security_component_name(name)
+            self.open_component_for_configuration(name)
+        else:
+            name = self.open_first_kiosk_component()
+        self.expect_visible(self.kiosk_enable_checkbox, "Enable Kiosk checkbox")
+        if self.kiosk_enable_checkbox.locator("span[class*='_unchecked_']").count() > 0:
+            self.check_if_unchecked(self.kiosk_enable_checkbox, "Enable Kiosk")
+            self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
+            if not self.kiosk_pin_input.input_value().strip():
+                self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
+            return name, True
+        return name, False
+
+    def enable_kiosk_show_notifications(
+        self,
+        name: str | None = None,
+        enable_kiosk_if_off: bool = False,
+        pin: str = "1234",
+        whitelisted_apps: tuple[str, ...] | list[str] = (),
+    ) -> str:
+        """Open Kiosk component `name`, turn Show Notifications ON (and Kiosk ON if `enable_kiosk_if_off`), save if changed, and verify."""
+        if enable_kiosk_if_off:
+            name, changed = self._open_and_enable_kiosk_if_off(name, pin)
+        else:
+            name = self._open_and_assert_kiosk_enabled(name)
+            changed = False
 
         self.expect_visible(self.kiosk_show_notifications_checkbox, "Show Notifications checkbox")
-        self.check_if_unchecked(self.kiosk_show_notifications_checkbox, "Show Notifications")
+        if self.kiosk_show_notifications_checkbox.locator("span[class*='_unchecked_']").count() > 0:
+            self.check_if_unchecked(self.kiosk_show_notifications_checkbox, "Show Notifications")
+            changed = True
+
         self.screenshot("kiosk_show_notifications_enabled")
-        self.click(self.update_button, "Update button")
-        self.page.wait_for_timeout(1000)
-        if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
-            raise AssertionError(
-                f"Failed to save Kiosk Show Notifications: {self.form_error_banner.first.inner_text()}"
-            )
-        self.expect_visible(self.heading, "Policy Components heading after Update")
-        return self.verify_kiosk_show_notifications_enabled(name)
+        if changed or self.update_button.is_enabled():
+            self.click(self.update_button, "Update button")
+            self.page.wait_for_timeout(1000)
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                if whitelisted_apps:
+                    self._ensure_kiosk_apps_selected(whitelisted_apps)
+                    self.click(self.update_button, "Update button")
+                    self.page.wait_for_timeout(1000)
+                if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                    raise AssertionError(
+                        f"Failed to save Kiosk Show Notifications: {self.form_error_banner.first.inner_text()}"
+                    )
+            self.expect_visible(self.heading, "Policy Components heading after Update")
+            return self.verify_kiosk_show_notifications_enabled(name)
+
+        self.screenshot("kiosk_show_notifications_on")
+        return name
 
     def _step_time_segment(self, current: int, target: int, modulus: int) -> None:
         """Adjust the currently selected time segment from `current` to `target` using shortest arrows."""
@@ -504,22 +542,11 @@ class PolicyComponentsPage(BasePage):
         apps = [app.strip() for app in whitelisted_apps if app.strip()]
         assert apps, "At least one app must be provided in KIOSK_WHITELISTED_APPS."
 
-        changed = False
         if enable_kiosk_if_off:
-            if name:
-                self.search_security_component_name(name)
-                self.open_component_for_configuration(name)
-            else:
-                name = self.open_first_kiosk_component()
-            self.expect_visible(self.kiosk_enable_checkbox, "Enable Kiosk checkbox")
-            if self.kiosk_enable_checkbox.locator("span[class*='_unchecked_']").count() > 0:
-                self.check_if_unchecked(self.kiosk_enable_checkbox, "Enable Kiosk")
-                self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
-                if not self.kiosk_pin_input.input_value().strip():
-                    self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
-                changed = True
+            name, changed = self._open_and_enable_kiosk_if_off(name, pin)
         else:
             name = self._open_and_assert_kiosk_enabled(name)
+            changed = False
 
         if not self.kiosk_select_apps_dropdown.is_visible():
             self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")

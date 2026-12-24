@@ -259,39 +259,76 @@ def test_kiosk_schedule_auto_enable_disable(logged_in_page, request) -> None:
 
 @allure.feature("Kiosk Mode")
 @allure.story("User receives and accesses notifications from Kiosk notification bar")
+@pytest.mark.e2e
 def test_kiosk_notifications_e2e(logged_in_page, request) -> None:
         """
         E2E:
-            1. Login to portal and verify Kiosk component is enabled (fail immediately if OFF).
-            2. Enable 'Show Notifications' in the Kiosk component if it is OFF and save.
-            3. Connect Appium and verify device is in Kiosk mode (fail immediately if not).
-            4. Verify Kiosk notification bar/icon is present, open it, and confirm notifications
-               can be accessed.
+            1. Web: Open `KIOSK_COMPONENT_NAME` (e.g. `check`), turn Enable Kiosk ON if OFF.
+            2. Web: Ensure 'Show Notifications' under Kiosk View Design is ON, click Update, and verify.
+            3. Web: Open `Policies` -> `POLICY_NAME` (default `'dev'`), attach/update the Kiosk
+               component, verify attachment, and read Web Policy Version (`th:nth-child(3)`).
+            4. Device: Open Sonim SCOUT -> Support -> `SCOUT Information` and poll every 10s up to
+               3 minutes until `tvIotPolicyName` & `tvIotPolicyVersion` match Web.
+            5. Device: Press Home and confirm device is in Kiosk mode.
+            6. Device: Verify Kiosk notification icon is present, tap it, and confirm notification bar opens.
         """
         component_name = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
-        policy_name = os.getenv("KIOSK_POLICY_NAME", "").strip() or None
+        policy_name = (
+                os.getenv("POLICY_NAME", "").strip()
+                or os.getenv("KIOSK_POLICY_NAME", "").strip()
+                or "dev"
+        )
+        pin = (
+                os.getenv("KIOSK_EXIT_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
+        sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
+        poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
 
-        with allure.step("1-2. Verify Kiosk is ON, ensure Show Notifications is ON, and Update component/policy version on web"):
+        with allure.step("1-3. Web: Ensure Kiosk & Show Notifications ON, update component & Policy, read Version"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name = components_page.enable_kiosk_show_notifications(name=component_name)
-                if policy_name:
-                        SidebarMenu(logged_in_page).open_policies()
-                        PoliciesPage(logged_in_page).verify_loaded().refresh_policy_version(
-                                policy_name=policy_name,
-                                kiosk_component_name=target_name,
-                        )
+                target_name = components_page.enable_kiosk_show_notifications(
+                        name=component_name,
+                        enable_kiosk_if_off=True,
+                        pin=pin,
+                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
+                )
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                policies_page.refresh_policy_version(
+                        policy_name=policy_name,
+                        kiosk_component_name=target_name,
+                )
+                policies_page.verify_kiosk_component_attached(policy_name, target_name)
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                web_version = policies_page.get_policy_version(policy_name)
                 allure.attach(
-                        f"Component: {target_name}\nPolicy: {policy_name or '(not changed)'}\nShow Notifications: ON",
-                        name="Web Kiosk Notifications",
+                        f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\nShow Notifications: ON",
+                        name="Web Kiosk Notifications & Policy Version",
                         attachment_type=allure.attachment_type.TEXT,
                 )
 
-        with allure.step("3-5. Connect Appium, verify Kiosk active, open notification bar, and verify notifications"):
+        with allure.step("4. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
                 scout_page = request.getfixturevalue("scout_page")
+                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
+                        expected_policy_name=policy_name,
+                        expected_policy_version=web_version,
+                        timeout_s=sync_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                )
+
+        with allure.step("5-6. Device: Verify Kiosk is active and Kiosk notification icon opens notifications"):
+                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
                 scout_page.open_and_verify_kiosk_notifications()
-                print(f"Kiosk notifications verified E2E on component '{target_name}'.")
+                print(
+                        f"E2E Kiosk Notifications PASSED: component={target_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"in_kiosk={in_kiosk}, notifications_opened=True"
+                )
 
 
 @allure.feature("Kiosk Mode")
