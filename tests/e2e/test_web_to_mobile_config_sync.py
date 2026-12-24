@@ -299,17 +299,31 @@ def test_kiosk_notifications_e2e(logged_in_page, request) -> None:
 def test_kiosk_whitelisted_apps_e2e(logged_in_page, request) -> None:
         """
         E2E:
-            1. Login to portal and verify Kiosk component is ON (fail immediately if OFF).
-            2. Ensure `KIOSK_WHITELISTED_APPS` are added under App Icon Order, click Update
-               (and refresh `KIOSK_POLICY_NAME` version if set), and verify on web.
-            3. Connect Appium and verify Kiosk mode is active on the device.
-            4. Verify all configured whitelisted apps are displayed on the Kiosk Homescreen.
+            1. Web: Open `KIOSK_COMPONENT_NAME` (e.g. `check`), enable Kiosk if OFF, add any missing
+               `KIOSK_WHITELISTED_APPS` (`com.sonim.scout,Settings`), click Update, and verify.
+            2. Web: Open `Policies` -> `POLICY_NAME` (default `'dev'`), attach the Kiosk component,
+               click Update, verify attachment, and read Web Policy Version (`th:nth-child(3)`).
+            3. Device: Open Sonim SCOUT -> Support -> `SCOUT Information` and poll every 10s for up to
+               3 minutes until `tvIotPolicyName` & `tvIotPolicyVersion` match Web.
+            4. Device: Press Home, verify Kiosk mode is applied, and verify all whitelisted apps appear
+               on the Kiosk Homescreen.
         """
         component_name = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
-        policy_name = os.getenv("KIOSK_POLICY_NAME", "").strip() or None
+        policy_name = (
+                os.getenv("POLICY_NAME", "").strip()
+                or os.getenv("KIOSK_POLICY_NAME", "").strip()
+                or "dev"
+        )
         whitelisted_apps = settings.test_data.kiosk_whitelisted_apps
+        pin = (
+                os.getenv("KIOSK_EXIT_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
+        sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
+        poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
 
-        with allure.step("1-2. Verify Kiosk is ON, ensure whitelisted apps, click Update, and verify on web"):
+        with allure.step("1-2. Web: Ensure Kiosk ON, add whitelisted apps, update Policy, and read Policy Version"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
@@ -317,25 +331,42 @@ def test_kiosk_whitelisted_apps_e2e(logged_in_page, request) -> None:
                         whitelisted_apps=whitelisted_apps,
                         name=component_name,
                         always_update=True,
+                        enable_kiosk_if_off=True,
+                        pin=pin,
                 )
-                if policy_name:
-                        SidebarMenu(logged_in_page).open_policies()
-                        PoliciesPage(logged_in_page).verify_loaded().refresh_policy_version(
-                                policy_name=policy_name,
-                                kiosk_component_name=target_name,
-                        )
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                policies_page.refresh_policy_version(
+                        policy_name=policy_name,
+                        kiosk_component_name=target_name,
+                )
+                policies_page.verify_kiosk_component_attached(policy_name, target_name)
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                web_version = policies_page.get_policy_version(policy_name)
                 allure.attach(
-                        f"Component: {target_name}\nPolicy: {policy_name or '(not changed)'}\nWhitelisted Apps: {list(whitelisted_apps)}",
-                        name="Web Kiosk Whitelisted Apps",
+                        f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n"
+                        f"Whitelisted Apps: {list(whitelisted_apps)}",
+                        name="Web Kiosk Whitelisted Apps & Policy Version",
                         attachment_type=allure.attachment_type.TEXT,
                 )
 
-        with allure.step("3-4. Connect Appium, verify Kiosk active, and check whitelisted apps on Homescreen"):
+        with allure.step("3. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
                 scout_page = request.getfixturevalue("scout_page")
+                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
+                        expected_policy_name=policy_name,
+                        expected_policy_version=web_version,
+                        timeout_s=sync_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                )
+
+        with allure.step("4. Device: Verify Kiosk mode is applied and all whitelisted apps appear on Homescreen"):
+                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
                 scout_page.verify_kiosk_whitelisted_apps(list(whitelisted_apps))
                 print(
-                        f"Kiosk whitelisted apps {list(whitelisted_apps)} verified E2E on "
-                        f"component '{target_name}' and device Homescreen."
+                        f"E2E Kiosk Whitelisted Apps PASSED: component={target_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"in_kiosk={in_kiosk}, apps={list(whitelisted_apps)}"
                 )
 
 

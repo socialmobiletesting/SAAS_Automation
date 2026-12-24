@@ -1267,7 +1267,7 @@ class ScoutPage(MobileBasePage):
                 pattern = f"{exact_pattern}(\\\\s*(\\\\.\\\\.\\\\.|…))?"
             selectors.append(f'new UiSelector().textMatches("(?is){pattern}")')
 
-        if any(self.is_element_present(selector) for selector in selectors):
+        if any(self.is_element_present_fast(selector, timeout_s=0.1) for selector in selectors):
             return True
         for selector in selectors:
             try:
