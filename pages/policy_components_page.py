@@ -467,21 +467,17 @@ class PolicyComponentsPage(BasePage):
         self.screenshot("kiosk_schedule_verified")
         return name
 
-    def set_kiosk_exit_pin(
+    def _save_kiosk_exit_pin(
         self,
-        pin: str,
-        name: str | None = None,
+        name: str | None,
+        pin: str | None,
         enable_kiosk_if_off: bool = False,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
         disable_schedule_if_on: bool = False,
-    ) -> str:
-        """Open Kiosk component `name`, turn Kiosk ON if `enable_kiosk_if_off`, set Exit PIN, save, and verify."""
-        clean_pin = pin.strip()
-        if not (clean_pin.isdigit() and 4 <= len(clean_pin) <= 8):
-            raise ValueError(f"KIOSK_EXIT_PIN must be 4-8 digits, got {pin!r}")
-
+    ) -> tuple[str, str, str]:
+        """Open Kiosk component, optionally enable Kiosk / disable schedule, set `pin` (or random 4-digit != current), save, and verify."""
         if enable_kiosk_if_off:
-            name, _ = self._open_and_enable_kiosk_if_off(name, clean_pin)
+            name, _ = self._open_and_enable_kiosk_if_off(name, pin or "1234")
         else:
             name = self._open_and_assert_kiosk_enabled(name)
 
@@ -490,6 +486,17 @@ class PolicyComponentsPage(BasePage):
             if switch_el.is_visible() and switch_el.get_attribute("aria-checked") == "true":
                 self.click(switch_el, "Disable Kiosk Schedule switch")
                 expect(switch_el).to_have_attribute("aria-checked", "false", timeout=5000)
+
+        self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
+        previous_pin = (self.kiosk_pin_input.input_value() or "").strip()
+        if pin is None:
+            clean_pin = previous_pin
+            while clean_pin == previous_pin:
+                clean_pin = f"{random.randint(1000, 9999)}"
+        else:
+            clean_pin = pin.strip()
+            if not (clean_pin.isdigit() and 4 <= len(clean_pin) <= 8):
+                raise ValueError(f"KIOSK_EXIT_PIN must be 4-8 digits, got {pin!r}")
 
         self.fill(self.kiosk_pin_input, clean_pin, "Kiosk Mode Exit PIN")
         self.screenshot("kiosk_exit_pin_filled")
@@ -505,11 +512,42 @@ class PolicyComponentsPage(BasePage):
                 raise AssertionError(f"Failed to save Kiosk Exit PIN: {self.form_error_banner.first.inner_text()}")
         self.expect_visible(self.heading, "Policy Components heading after Update")
 
-        # Re-open and verify Exit PIN persisted
         self._open_and_assert_kiosk_enabled(name)
         expect(self.kiosk_pin_input).to_have_value(clean_pin, timeout=5000)
         self.screenshot("kiosk_exit_pin_verified")
+        return name, previous_pin, clean_pin
+
+    def set_kiosk_exit_pin(
+        self,
+        pin: str,
+        name: str | None = None,
+        enable_kiosk_if_off: bool = False,
+        whitelisted_apps: tuple[str, ...] | list[str] = (),
+        disable_schedule_if_on: bool = False,
+    ) -> str:
+        """Open Kiosk component `name`, turn Kiosk ON if `enable_kiosk_if_off`, set Exit PIN, save, and verify."""
+        name, _, _ = self._save_kiosk_exit_pin(
+            name=name,
+            pin=pin,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
+        )
         return name
+
+    def set_random_kiosk_exit_pin(
+        self,
+        name: str | None = None,
+        enable_kiosk_if_off: bool = True,
+        whitelisted_apps: tuple[str, ...] | list[str] = (),
+    ) -> tuple[str, str, str]:
+        """Enable Kiosk if OFF, generate a new random 4-digit Exit PIN != current PIN, Update, and verify."""
+        return self._save_kiosk_exit_pin(
+            name=name,
+            pin=None,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            whitelisted_apps=whitelisted_apps,
+        )
 
     _KIOSK_APP_ALIASES = {
         "nexa scout": ("nexa scout", "com.sonim.scout"),

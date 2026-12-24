@@ -247,35 +247,34 @@ def test_kiosk_schedule_set_time(logged_in_page):
 
 
 @allure.feature("Kiosk Mode")
-@allure.story("Enable Kiosk is ON and Kiosk Mode Exit PIN can be updated and saved")
+@allure.story("TC-58: Enable Kiosk if OFF, set a random Exit PIN, update, and verify persistence")
 @pytest.mark.web
 def test_kiosk_set_exit_pin(logged_in_page):
         """
-        Test Steps:
+        Test Steps (TC 58):
             1. Login as Enterprise Admin (`logged_in_page`).
             2. Navigate to Management > Feature Phone > Policy Components.
-            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME`, or newest Kiosk row).
-            4. Verify 'Enable Kiosk' is ON (fail immediately if OFF).
-            5. Set `Kiosk Mode Exit PIN*` to `KIOSK_EXIT_PIN`, click Update, and verify persistence.
+            3. Open target Kiosk component (`KIOSK_COMPONENT_NAME` or newest Kiosk row).
+            4. If 'Enable Kiosk' is OFF, turn it ON; generate a new random 4-digit PIN
+               different from the current Exit PIN, click Update, and verify persistence.
 
         Expected Results:
-            Fails immediately if Enable Kiosk is OFF; otherwise updates the Exit PIN,
-            saves, and passes after confirming the new PIN persisted.
+            Random Exit PIN is saved and verified upon reopening the component.
         """
         target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
-        exit_pin = os.getenv("KIOSK_EXIT_PIN", settings.test_data.kiosk_exit_pin).strip()
-        assert exit_pin, "Set KIOSK_EXIT_PIN (4-8 digits, e.g. '1234')."
 
-        with allure.step("Verify Enable Kiosk is ON and update Kiosk Mode Exit PIN"):
+        with allure.step("Open Kiosk component, ensure ON, set random Exit PIN, update, and verify"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                checked_name = components_page.set_kiosk_exit_pin(
-                        pin=exit_pin,
+                checked_name, old_pin, new_pin = components_page.set_random_kiosk_exit_pin(
                         name=target_component,
+                        enable_kiosk_if_off=True,
+                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
                 )
                 print(
-                        f"Kiosk Mode Exit PIN updated to {exit_pin!r} on component {checked_name!r}."
+                        f"Kiosk Mode Exit PIN updated randomly ({old_pin!r} -> {new_pin!r}) "
+                        f"on component {checked_name!r}."
                 )
 
 
