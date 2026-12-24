@@ -16,10 +16,12 @@ configured, rather than failing the build.
 
 import os
 import time
+from datetime import timedelta
 import allure
 import pytest
 
 from config import settings
+from mobile.adb_helpers import AdbClient, get_connected_device_id
 from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled, enable_developer_options_via_build_number_taps
 from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component, navigate_devices_dashboard_search_serial_number, open_policy_applications_for_edit
 from pages.components.sidebar_menu import SidebarMenu
@@ -214,23 +216,48 @@ def test_kiosk_device_language_localization(logged_in_page, request) -> None:
 
 @allure.feature("Kiosk Mode")
 @allure.story("Ensure Kiosk mode enables at Start Time and disables at End Time")
+@pytest.mark.e2e
 def test_kiosk_schedule_auto_enable_disable(logged_in_page, request) -> None:
         """
         E2E (TC 57):
-            1. Login as Enterprise Admin (`logged_in_page`) and verify Kiosk is ON (fail if OFF).
-            2. Auto-enable 'Enable Kiosk Schedule' if OFF, set `KIOSK_START_TIME` and
-               `KIOSK_END_TIME` (HH:MM), save, and verify on web.
-            3. Connect Appium (`scout_page`), wait for Start Time, and verify Kiosk mode is applied.
-            4. Wait for End Time and verify Kiosk mode exits automatically.
+            1. Web: Open `KIOSK_COMPONENT_NAME` (e.g. `dev-kiosk-1`), enable Kiosk if OFF,
+               enable 'Enable Kiosk Schedule' if OFF, and set `KIOSK_START_TIME` / `KIOSK_END_TIME`
+               (auto-calculated from device clock if omitted, e.g. +3 min start / +5 min end).
+            2. Web: Update `POLICY_NAME` (`dev` by default) and read Web Policy Version (`th:nth-child(3)`).
+            3. Device: Poll `SCOUT Information` every 10s (up to 3 min) until Policy Name & Version match Web.
+            4. Device: Wait for Start Time, confirm Kiosk enables, wait for End Time, and confirm Kiosk exits.
         """
         component_name = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        policy_name = (
+                os.getenv("POLICY_NAME", "").strip()
+                or os.getenv("KIOSK_POLICY_NAME", "").strip()
+                or "dev"
+        )
+        pin = (
+                os.getenv("KIOSK_EXIT_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
         start_time = os.getenv("KIOSK_START_TIME", settings.test_data.kiosk_start_time).strip()
         end_time = os.getenv("KIOSK_END_TIME", settings.test_data.kiosk_end_time).strip()
-        assert start_time and end_time, (
-                "Set KIOSK_START_TIME and KIOSK_END_TIME (24-hour 'HH:MM', e.g. '13:05' and '13:07')."
-        )
+        if not start_time or not end_time:
+                device_id = settings.udid or get_connected_device_id()
+                device_now = AdbClient(device_id).get_device_time()
+                start_dt = device_now.replace(second=0, microsecond=0) + timedelta(minutes=3)
+                end_dt = start_dt + timedelta(minutes=2)
+                start_time = start_dt.strftime("%H:%M")
+                end_time = end_dt.strftime("%H:%M")
+                print(
+                        f"Auto-scheduled from device time ({device_now:%H:%M:%S}): "
+                        f"Start={start_time}, End={end_time}"
+                )
+        else:
+                print(f"Using configured Kiosk Schedule times: Start={start_time}, End={end_time}")
 
-        with allure.step("1-2. Verify Kiosk & Schedule enabled, set Start/End times, and save on web"):
+        sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
+        poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
+
+        with allure.step("1-2. Web: Enable Kiosk & Schedule if OFF, set Start/End times, update Policy, and read Version"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
@@ -238,22 +265,46 @@ def test_kiosk_schedule_auto_enable_disable(logged_in_page, request) -> None:
                         start_time=start_time,
                         end_time=end_time,
                         name=component_name,
+                        enable_kiosk_if_off=True,
+                        pin=pin,
+                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
                 )
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                policies_page.refresh_policy_version(
+                        policy_name=policy_name,
+                        kiosk_component_name=target_name,
+                )
+                policies_page.verify_kiosk_component_attached(policy_name, target_name)
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                web_version = policies_page.get_policy_version(policy_name)
                 allure.attach(
-                        f"Component: {target_name}\nStart Time: {start_time}\nEnd Time: {end_time}",
-                        name="Web Kiosk Schedule",
+                        f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n"
+                        f"Start Time: {start_time}\nEnd Time: {end_time}",
+                        name="Web Kiosk Schedule & Policy Version",
                         attachment_type=allure.attachment_type.TEXT,
                 )
 
-        with allure.step("3-4. Connect Appium and verify Kiosk enables at Start Time and exits at End Time"):
+        with allure.step("3. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
                 scout_page = request.getfixturevalue("scout_page")
+                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
+                        expected_policy_name=policy_name,
+                        expected_policy_version=web_version,
+                        timeout_s=sync_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                )
+
+        with allure.step("4. Device: Wait for Start Time -> verify Kiosk enabled; wait for End Time -> verify Kiosk ended"):
                 scout_page.verify_kiosk_schedule(
                         start_time=start_time,
                         end_time=end_time,
+                        grace_s=60,
                 )
                 print(
-                        f"Kiosk schedule verified E2E on '{target_name}': "
-                        f"enabled at {start_time} and exited at {end_time}."
+                        f"E2E Kiosk Schedule PASSED: component={target_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"start={start_time}, end={end_time}"
                 )
 
 

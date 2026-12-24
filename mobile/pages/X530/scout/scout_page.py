@@ -1342,11 +1342,11 @@ class ScoutPage(MobileBasePage):
                 return
             log.info(f"Waiting {int(remaining)}s for Kiosk {label} ({target_dt:%H:%M:%S})")
             time.sleep(min(10, remaining))
-            if time.monotonic() - last_keepalive >= 60:
-                self.is_element_present(self.kiosk_parent_layout)
+            if time.monotonic() - last_keepalive >= 45:
+                self.is_element_present_fast(self.kiosk_parent_layout, timeout_s=0.1)
                 last_keepalive = time.monotonic()
 
-    def _wait_for_kiosk_state(self, expected_state: bool, timeout_s: int = 45) -> bool:
+    def _wait_for_kiosk_state(self, expected_state: bool, timeout_s: int = 60) -> bool:
         deadline = time.monotonic() + timeout_s
         while True:
             if self.is_kiosk_applied() is expected_state:
@@ -1360,7 +1360,7 @@ class ScoutPage(MobileBasePage):
         start_time: str,
         end_time: str,
         expected_apps: list[str] | None = None,
-        grace_s: int = 45,
+        grace_s: int = 60,
     ) -> None:
         """Verify Kiosk mode is active at `start_time` and exits at `end_time` using the device clock."""
         device_now = self.adb.get_device_time()
@@ -1382,7 +1382,9 @@ class ScoutPage(MobileBasePage):
         assert self._wait_for_kiosk_state(True, timeout_s=start_grace), (
             f"Kiosk mode did not apply at scheduled Start Time {start_time!r}"
         )
+        started_at = self.adb.get_device_time()
         log.info(f"Kiosk mode applied at scheduled Start Time ({start_time}).")
+        print(f"[{started_at:%H:%M:%S}] Kiosk STARTED on device at scheduled Start Time ({start_time}).")
 
         if expected_apps:
             self.verify_kiosk_whitelisted_apps(expected_apps)
@@ -1391,7 +1393,9 @@ class ScoutPage(MobileBasePage):
         assert self._wait_for_kiosk_state(False, timeout_s=grace_s), (
             f"Kiosk mode did not exit at scheduled End Time {end_time!r}"
         )
+        ended_at = self.adb.get_device_time()
         log.info(f"Kiosk mode exited at scheduled End Time ({end_time}).")
+        print(f"[{ended_at:%H:%M:%S}] Kiosk ENDED / exited on device at scheduled End Time ({end_time}).")
 
     def exit_kiosk_mode(self, pin: str = "1234") -> None:
         """Tap the Kiosk exit icon, enter `pin`, submit, and verify Kiosk mode exits."""

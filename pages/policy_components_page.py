@@ -428,9 +428,15 @@ class PolicyComponentsPage(BasePage):
         start_time: str,
         end_time: str,
         name: str | None = None,
+        enable_kiosk_if_off: bool = False,
+        pin: str = "1234",
+        whitelisted_apps: tuple[str, ...] | list[str] = (),
     ) -> str:
-        """Open Kiosk component `name`, ensure Schedule switch is ON (turning it ON if OFF), set Start/End times, and verify."""
-        name = self._open_and_assert_kiosk_enabled(name)
+        """Open Kiosk component `name`, enable Kiosk (if `enable_kiosk_if_off`) + Schedule ON, set Start/End times, and verify."""
+        if enable_kiosk_if_off:
+            name, _ = self._open_and_enable_kiosk_if_off(name, pin)
+        else:
+            name = self._open_and_assert_kiosk_enabled(name)
 
         self.expect_visible(self.kiosk_schedule_switch, "Enable Kiosk Schedule switch")
         switch_el = self.kiosk_schedule_switch.locator("[role='switch']")
@@ -445,7 +451,12 @@ class PolicyComponentsPage(BasePage):
         self.page.wait_for_timeout(1000)
 
         if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
-            raise AssertionError(f"Failed to save Kiosk schedule: {self.form_error_banner.first.inner_text()}")
+            if whitelisted_apps:
+                self._ensure_kiosk_apps_selected(whitelisted_apps)
+                self.click(self.update_button, "Update button")
+                self.page.wait_for_timeout(1000)
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                raise AssertionError(f"Failed to save Kiosk schedule: {self.form_error_banner.first.inner_text()}")
         self.expect_visible(self.heading, "Policy Components heading after Update")
 
         # Re-open and verify Start/End times persisted
