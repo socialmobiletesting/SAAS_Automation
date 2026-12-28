@@ -540,6 +540,7 @@ class PolicyComponentsPage(BasePage):
         name: str | None = None,
         enable_kiosk_if_off: bool = True,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
+        disable_schedule_if_on: bool = False,
     ) -> tuple[str, str, str]:
         """Enable Kiosk if OFF, generate a new random 4-digit Exit PIN != current PIN, Update, and verify."""
         return self._save_kiosk_exit_pin(
@@ -547,6 +548,7 @@ class PolicyComponentsPage(BasePage):
             pin=None,
             enable_kiosk_if_off=enable_kiosk_if_off,
             whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
         )
 
     _KIOSK_APP_ALIASES = {

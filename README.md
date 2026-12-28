@@ -186,6 +186,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Kiosk Sync & Applied: Apply/check Kiosk on Web (dev-kiosk-1), poll SCOUT Information every 10s (up to 3 min) until Policy Name & Version match Web, and verify Kiosk on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_mode_policy_version_sync_and_applied_e2e -q -s
 
+"E2E Kiosk (TC 58): Enable Kiosk if OFF, set random Exit PIN on Web, check Version sync on SCOUT Information, verify Kiosk applied, and exit Kiosk Mode with that PIN on device"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_exit_with_random_pin -q -s
+
 "E2E Kiosk (TC 59): Enable Kiosk if OFF, set Kiosk Exit PIN (1234) on Web, check Version sync on SCOUT Information, verify Kiosk applied, and exit Kiosk Mode with PIN on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_EXIT_PIN="1234"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_exit_with_pin -q -s
 

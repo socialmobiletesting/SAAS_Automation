@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
 from appium.webdriver.common.appiumby import AppiumBy
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from config import settings
@@ -321,16 +321,35 @@ class ScoutPage(MobileBasePage):
         # Locators (UiAutomator2 selectors) — fill in as real screens/options
         # are captured. e.g. self.some_option = 'new UiSelector().text("Some Option")'
 
-    def dismiss_alert_if_present(self, max_attempts: int = 3) -> bool:
-        """Dismiss modal alerts (e.g. 'Sonim AppKey Policy', android:id/alertTitle) with soft_right (362)."""
+    def _read_alert_signature(self) -> str:
+        """Return the current modal alert title+message text, or '' if no alert is visible."""
+        if not self.is_element_present_fast(self.scout_alert_title, timeout_s=0.2):
+            return ""
+        try:
+            title = self.driver.find_element(AppiumBy.ANDROID_UIAUTOMATOR, self.scout_alert_title).text
+        except Exception:
+            title = ""
+        try:
+            msg = self.driver.find_element(AppiumBy.ID, "android:id/message").text
+        except Exception:
+            msg = ""
+        return f"{title}|{msg}"
+
+    def dismiss_alert_if_present(self, max_attempts: int = 8, settle_s: float = 0.6) -> bool:
+        """Dismiss modal alerts (e.g. 'Sonim AppKey Policy', android:id/alertTitle) with soft_right (362) / soft_left (361)."""
         dismissed = False
         for _ in range(max_attempts):
-            if not self.is_element_present_fast(self.scout_alert_title, timeout_s=0.2):
+            before = self._read_alert_signature()
+            if not before:
                 break
-            log.info("Alert dialog detected (android:id/alertTitle) — pressing soft_right (362) to dismiss.")
-            self.adb.press_key("soft_right")
-            time.sleep(0.3)
-            dismissed = True
+            for key in ("soft_right", "soft_left", "back"):
+                log.info(f"Alert dialog detected (android:id/alertTitle) — pressing {key} to dismiss.")
+                self.adb.press_key(key)
+                time.sleep(settle_s)
+                dismissed = True
+                after = self._read_alert_signature()
+                if not after or after != before:
+                    break
         return dismissed
 
     # -- Scout app navigation ------------------------------------------
@@ -423,7 +442,8 @@ class ScoutPage(MobileBasePage):
             self.adb.press_key("menu")
             if self.is_text_present_fast("Sync", timeout_s=0.5):
                 self.tap_uiautomator(self.scout_user_sync, "Sync")
-                time.sleep(1.5)
+                time.sleep(2.0)
+                self.dismiss_alert_if_present()
             else:
                 self.adb.press_key("back")
         except Exception as exc:
@@ -487,22 +507,30 @@ class ScoutPage(MobileBasePage):
             time.sleep(poll_interval_s)
 
             # Return to Scout Support tab cleanly and trigger Sync every 3rd poll (~30s) or on attempt 1
-            self.adb.press_key("back")
-            if not self.is_element_present_fast(self.scout_support_tab, timeout_s=0.5):
-                self.open_scout()
-                self.navigate_to_scout_menu("support")
-            elif self.get_current_scout_menu() != "support":
-                self.navigate_to_scout_menu("support")
-
-            if attempt == 1 or attempt % 3 == 0:
-                self._try_trigger_scout_sync()
+            try:
                 self.dismiss_alert_if_present()
-                if self.get_current_scout_menu() != "support":
+                self.adb.press_key("back")
+                self.dismiss_alert_if_present()
+                if not self.is_element_present_fast(self.scout_support_tab, timeout_s=0.5):
+                    self.open_scout()
+                    self.navigate_to_scout_menu("support")
+                elif self.get_current_scout_menu() != "support":
                     self.navigate_to_scout_menu("support")
 
-            self.dismiss_alert_if_present()
-            self.tap_with_scroll(self.scout_information, "SCOUT Information")
-            actual_name, actual_version = self._read_current_scout_information_fields()
+                if attempt == 1 or attempt % 3 == 0:
+                    self._try_trigger_scout_sync()
+                    self.dismiss_alert_if_present()
+                    if self.get_current_scout_menu() != "support":
+                        self.navigate_to_scout_menu("support")
+
+                self.dismiss_alert_if_present()
+                self.tap_with_scroll(self.scout_information, "SCOUT Information")
+                actual_name, actual_version = self._read_current_scout_information_fields()
+            except (StaleElementReferenceException, TimeoutException) as exc:
+                log.warning(f"Transient UI/alert interruption on sync check {attempt}: {exc}")
+                time.sleep(0.5)
+                self.dismiss_alert_if_present()
+                continue
             actual_ver_norm = self._normalize_policy_version(actual_version)
             if actual_name == expected_name_norm and actual_ver_norm == expected_ver_norm:
                 log.info(
