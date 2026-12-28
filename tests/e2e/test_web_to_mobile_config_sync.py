@@ -1244,6 +1244,46 @@ def test_kiosk_mode_policy_version_sync_and_applied_e2e(logged_in_page, request)
                 )
 
 
+def _get_security_component_and_policy_args() -> tuple[str | None, str, int, int]:
+        """Resolve target Security component, policy name, and sync timing args from environment."""
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        policy_name = os.getenv("POLICY_NAME", "").strip() or "dev"
+        sync_timeout_s = int(os.getenv("POLICY_SYNC_TIMEOUT_S", "180"))
+        poll_interval_s = int(os.getenv("POLICY_SYNC_POLL_INTERVAL_S", "10"))
+        return target_component, policy_name, sync_timeout_s, poll_interval_s
+
+
+def _sync_security_policy_with_device(
+        logged_in_page,
+        request,
+        *,
+        comp_name: str,
+        policy_name: str,
+        sync_timeout_s: int,
+        poll_interval_s: int,
+):
+        """Ensure `comp_name` is attached to `policy_name`, read Web Version, and wait for device sync."""
+        with allure.step("2. Web: Ensure Security component is attached to Policy and read Policy Version"):
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                web_version = policies_page.ensure_security_component_attached(policy_name, comp_name)
+
+        with allure.step("3. Device: Wait for SCOUT Information Policy Name & Version to match Web"):
+                scout_page = request.getfixturevalue("scout_page")
+                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
+                        expected_policy_name=policy_name,
+                        expected_policy_version=web_version,
+                        timeout_s=sync_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                )
+        return scout_page, web_version, synced_name, synced_version
+
+
 @allure.feature("Call Screening")
 @allure.story("TC-71 E2E: Enable & verify Screen Incoming Calls options on Web, sync Policy Version, and verify Incoming Calls Setting accessible & working on device")
 @pytest.mark.e2e
@@ -1261,15 +1301,7 @@ def test_call_screening_incoming_calls_tc71_e2e(logged_in_page, request) -> None
                present), and verify all rule options (`Allow calls only from contacts`, `Block call list`,
                `Allow call list`) are visible, accessible, and selectable.
         """
-        target_component = (
-                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
-                or os.getenv("COMPONENT_NAME", "").strip()
-                or settings.test_data.security_component_name
-                or None
-        )
-        policy_name = os.getenv("POLICY_NAME", "").strip() or "dev"
-        sync_timeout_s = int(os.getenv("POLICY_SYNC_TIMEOUT_S", "180"))
-        poll_interval_s = int(os.getenv("POLICY_SYNC_POLL_INTERVAL_S", "10"))
+        target_component, policy_name, sync_timeout_s, poll_interval_s = _get_security_component_and_policy_args()
 
         with allure.step("1. Web: Verify and save Screen Incoming Calls options on Security component"):
                 navigate_to_feature_phone_devices(logged_in_page)
@@ -1284,19 +1316,14 @@ def test_call_screening_incoming_calls_tc71_e2e(logged_in_page, request) -> None
                         attachment_type=allure.attachment_type.TEXT,
                 )
 
-        with allure.step("2. Web: Ensure Security component is attached to Policy and read Policy Version"):
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                web_version = policies_page.ensure_security_component_attached(policy_name, comp_name)
-
-        with allure.step("3. Device: Wait for SCOUT Information Policy Name & Version to match Web"):
-                scout_page = request.getfixturevalue("scout_page")
-                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
-                        expected_policy_name=policy_name,
-                        expected_policy_version=web_version,
-                        timeout_s=sync_timeout_s,
-                        poll_interval_s=poll_interval_s,
-                )
+        scout_page, web_version, synced_name, synced_version = _sync_security_policy_with_device(
+                logged_in_page,
+                request,
+                comp_name=comp_name,
+                policy_name=policy_name,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+        )
 
         with allure.step("4. Device: Verify Incoming Calls Setting and all rule options are accessible and selectable"):
                 tc71_result = scout_page.verify_call_screening_incoming_setting_accessible_tc71()
@@ -1310,6 +1337,60 @@ def test_call_screening_incoming_calls_tc71_e2e(logged_in_page, request) -> None
                         f"E2E Call Screening (TC-71) PASSED: component={comp_name!r}, policy={synced_name!r}, "
                         f"web_version={web_version!r}, device_version={synced_version!r}, "
                         f"web_options={web_details}, device_tc71={tc71_result}, device_rules={rules_result}"
+                )
+
+
+@allure.feature("Call Screening")
+@allure.story("TC-72 E2E: Verify all 3 Incoming Call Restriction rules on Web, sync Policy Version, and select each rule on device")
+@pytest.mark.e2e
+def test_call_screening_incoming_rules_tc72_e2e(logged_in_page, request) -> None:
+        """
+        E2E (TC 72):
+            1. Web: Login, open `SECURITY_COMPONENT_NAME` (e.g. `dev-sec`), expand `Call and Message Screening`
+               -> `Screen Incoming Calls`, click `Incoming Call Restrictions`, and verify all 3 expected
+               options (`Allow calls only from contacts`, `Block call list`, `Allow call list`) are offered.
+            2. Web: Ensure the Security component is attached to `POLICY_NAME` (`dev` by default) and read
+               Web Policy Version.
+            3. Device: Poll `SCOUT Information` until device Policy Name & Version match Web.
+            4. Device: Launch Sonim SCOUT -> Utilities -> Call Screening, open `Incoming Calls` ->
+               `Incoming Calls Setting`, select all 3 rule options one by one confirming each becomes
+               `checked=true` on reopen, then restore the initial rule cleanly.
+        """
+        target_component, policy_name, sync_timeout_s, poll_interval_s = _get_security_component_and_policy_args()
+
+        with allure.step("1. Web: Verify Incoming Call Restrictions popup offers all three rule options"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, web_options = components_page.verify_incoming_call_restriction_rule_options(
+                        name=target_component
+                )
+                allure.attach(
+                        f"Component: {comp_name}\nIncoming Call Restrictions Options: {web_options}",
+                        name="Web Call Screening TC-72 Rules",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        scout_page, web_version, synced_name, synced_version = _sync_security_policy_with_device(
+                logged_in_page,
+                request,
+                comp_name=comp_name,
+                policy_name=policy_name,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+        )
+
+        with allure.step("4. Device: Select and verify all three Incoming Call restriction rules"):
+                rules_result = scout_page.verify_and_select_all_incoming_call_rules_on_device()
+                allure.attach(
+                        f"Device Selectable Rules Result: {rules_result}",
+                        name="Device Call Screening TC-72 Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E Call Screening (TC-72) PASSED: component={comp_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"web_rules={web_options}, device_rules={rules_result}"
                 )
 
 
