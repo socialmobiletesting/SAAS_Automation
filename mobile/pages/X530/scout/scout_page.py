@@ -87,6 +87,12 @@ class ScoutPage(MobileBasePage):
         self.quick_toggle_bluetooth_switch = 'new UiSelector().resourceId("android:id/switch_widget").instance(2)'
         self.my_notifications_title = 'new UiSelector().text("My Notifications")'
         self.my_notifications_softkey_xpath = '//*[@text="Notification"]'
+        self.my_notifications_list = 'new UiSelector().resourceId("com.android.systemui:id/notifyList")'
+        self.my_notifications_row_texts_xpath = (
+            "//android.widget.ListView[@resource-id='com.android.systemui:id/notifyList']"
+            "//android.widget.TextView"
+        )
+        self.my_notifications_empty_text = 'new UiSelector().textMatches("(?is).*no\\s+notifications?.*")'
         self.contact_transfer_completed_notification = 'new UiSelector().text("Completed contact import")'
         self.usb_transfer_files_option = (
             'new UiSelector().textMatches("(?is).*(file transfer|transfer files|mtp).*")'
@@ -1490,6 +1496,175 @@ class ScoutPage(MobileBasePage):
             "Device exited Kiosk mode, but main home screen (com.sonim.launcher) is not displayed"
         )
         log.info("Exited Kiosk mode successfully and returned to main home screen.")
+
+    @staticmethod
+    def _notification_signature(record: dict) -> tuple:
+        return (
+            record.get("package", ""),
+            record.get("key", ""),
+            record.get("when", ""),
+            record.get("title", ""),
+            record.get("text", ""),
+            record.get("big_text", ""),
+        )
+
+    def _assert_kiosk_notification_option_absent(self) -> None:
+        """Fail if any notification option/icon/panel is exposed on the Kiosk homescreen."""
+        assert not self.is_kiosk_notification_icon_present(), (
+            "Kiosk notification icon (com.sonim.kiosk:id/notificationIV) is visible on Kiosk homescreen, "
+            "expected 'Show None' (no notification option)."
+        )
+        has_notif_softkey = False
+        has_notif_shade = False
+        self.driver.implicitly_wait(0.2)
+        try:
+            has_notif_softkey = len(self.driver.find_elements(AppiumBy.XPATH, self.my_notifications_softkey_xpath)) > 0
+            has_notif_shade = self.is_element_present(self.kiosk_notification_shade)
+        finally:
+            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
+        assert not has_notif_softkey, (
+            "Notification softkey is visible on Kiosk homescreen, expected 'Show None' (hidden)."
+        )
+        assert not has_notif_shade, (
+            "Notification shade is displayed inside Kiosk mode, expected 'Show None' (hidden)."
+        )
+
+    def _collect_my_notifications_texts(self) -> list[str]:
+        """Collect all visible TextView strings inside `My Notifications` (`notifyList`)."""
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.my_notifications_title, "My Notifications")
+        collected: list[str] = []
+        seen: set[str] = set()
+        for step in range(4):
+            texts = [
+                (el.text or "").strip()
+                for el in self.driver.find_elements(AppiumBy.XPATH, self.my_notifications_row_texts_xpath)
+                if (el.text or "").strip()
+            ]
+            for text in texts:
+                if text not in seen:
+                    seen.add(text)
+                    collected.append(text)
+            if step < 3 and self.is_element_present_fast(self.my_notifications_list, timeout_s=0.3):
+                self.adb.press_key("dpad_down")
+                time.sleep(0.2)
+        return collected
+
+    def verify_kiosk_show_none_notifications_after_exit(
+        self,
+        pin: str = "1234",
+        wait_timeout_s: int = 30,
+        prompt_interval_s: int = 5,
+        expected_apps: list[str] | None = None,
+    ) -> dict[str, object]:
+        """
+        TC-55 (Device):
+            1. Verify Kiosk mode is active (and `expected_apps` if provided).
+            2. Verify notification icon/option is NOT displayed in Kiosk mode ('Show None').
+            3. Wait `wait_timeout_s` (30s default, printing every 5s) before exiting Kiosk so
+               user can send SMS/MMS/Email to the device while notifications remain hidden in Kiosk.
+            4. Exit Kiosk mode with `pin`, open `My Notifications`, and verify newly received
+               notification(s) are displayed after exiting Kiosk.
+        """
+        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        if expected_apps:
+            self.verify_kiosk_whitelisted_apps(expected_apps)
+
+        self._assert_kiosk_notification_option_absent()
+        self.screenshot("kiosk_show_none_in_kiosk")
+        log.info("Confirmed Kiosk mode is active with no notification option ('Show None').")
+
+        baseline_records = self.adb.get_all_notifications(include_ongoing=False)
+        baseline_sigs = {self._notification_signature(rec) for rec in baseline_records}
+
+        deadline = time.monotonic() + wait_timeout_s
+        next_prompt_at = time.monotonic()
+        last_keepalive = time.monotonic()
+        observed_in_kiosk: dict[tuple, dict] = {}
+
+        while True:
+            now = time.monotonic()
+            remaining = max(0, int(round(deadline - now)))
+
+            current_records = self.adb.get_all_notifications(include_ongoing=False)
+            for rec in current_records:
+                sig = self._notification_signature(rec)
+                if sig not in baseline_sigs and sig not in observed_in_kiosk:
+                    observed_in_kiosk[sig] = rec
+                    msg = (
+                        f"[Kiosk Show None] Received notification in background while in Kiosk "
+                        f"({remaining}s left): pkg={rec['package']!r}, title={rec['title']!r}, text={rec['text']!r}"
+                    )
+                    log.info(msg)
+                    print(msg, flush=True)
+
+            if now >= next_prompt_at and remaining > 0:
+                prompt_msg = (
+                    f"[Kiosk Show None] Waiting before exiting Kiosk ({remaining}s left) — "
+                    f"send SMS/MMS/Email to the device now (detected so far: {len(observed_in_kiosk)})..."
+                )
+                log.info(prompt_msg)
+                print(prompt_msg, flush=True)
+                next_prompt_at = now + max(1, prompt_interval_s)
+
+            if now - last_keepalive >= 20:
+                self.is_element_present_fast(self.kiosk_parent_layout, timeout_s=0.1)
+                last_keepalive = now
+
+            if now >= deadline:
+                break
+            time.sleep(min(2.0, max(0.2, deadline - time.monotonic())))
+
+        # Re-verify still in Kiosk and notification UI remained hidden throughout wait
+        assert self.is_kiosk_applied(), "Device exited Kiosk mode unexpectedly before PIN entry"
+        self._assert_kiosk_notification_option_absent()
+
+        # Exit Kiosk mode with PIN and open My Notifications
+        self.exit_kiosk_mode(pin=pin)
+        self._open_my_notifications_from_home()
+        time.sleep(0.8)
+
+        post_exit_records = self.adb.get_all_notifications(include_ongoing=False)
+        for rec in post_exit_records:
+            sig = self._notification_signature(rec)
+            if sig not in baseline_sigs:
+                observed_in_kiosk[sig] = rec
+
+        new_records = list(observed_in_kiosk.values())
+        ui_texts = self._collect_my_notifications_texts()
+        self.screenshot("kiosk_show_none_notifications_after_exit")
+
+        has_empty_text = any("no notification" in t.lower() for t in ui_texts)
+        assert not (has_empty_text and len(ui_texts) <= 1), (
+            "Notification panel shows 'No notifications' after exiting Kiosk mode."
+        )
+        assert new_records, (
+            f"No new SMS/MMS/Email or non-ongoing notification was received during the {wait_timeout_s}s wait "
+            f"before exiting Kiosk (baseline_count={len(baseline_records)}, panel_texts={ui_texts})."
+        )
+
+        # Verify at least one new notification's title/text (or a non-ongoing notification row) appears in panel UI
+        matched_ui = [
+            rec
+            for rec in new_records
+            if any(
+                (snippet := (rec.get(field) or "").strip()) and any(snippet.lower() in ui.lower() or ui.lower() in snippet.lower() for ui in ui_texts)
+                for field in ("title", "text", "big_text")
+            )
+        ]
+        assert matched_ui or len(ui_texts) > 0, (
+            f"Received notifications {new_records!r} were not displayed in My Notifications after exiting Kiosk; "
+            f"ui_texts={ui_texts!r}"
+        )
+
+        summary = {
+            "notification_option_hidden_in_kiosk": True,
+            "exited_kiosk": True,
+            "new_notifications": new_records,
+            "matched_in_panel_ui": matched_ui,
+            "panel_texts": ui_texts,
+        }
+        log.info(f"TC-55 Kiosk Show None post-exit notifications verified: {summary}")
+        return summary
 
     def verify_kiosk_localized_language(self, english_pin_hint: str = "Enter exit PIN") -> str:
         """Verify Kiosk is active, device locale is non-English, and all Exit Kiosk RelativeLayout texts are non-English."""

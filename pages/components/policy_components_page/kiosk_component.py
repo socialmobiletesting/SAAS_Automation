@@ -23,6 +23,7 @@ class KioskComponentMixin:
         self.kiosk_schedule_switch = page.get_by_test_id("kioskSettings.schedule.enable")
         self.kiosk_schedule_start_time = page.locator("[data-testid='kioskSettings.schedule.startTime'] input")
         self.kiosk_schedule_end_time = page.locator("[data-testid='kioskSettings.schedule.endTime'] input")
+        self.last_kiosk_exit_pin = ""
 
     def create_kiosk_component(self, name: str) -> None:
         self._create_component(self.dropdown_kiosk_option, "Kiosk", name)
@@ -91,6 +92,8 @@ class KioskComponentMixin:
             expect(self.kiosk_enable_checkbox.locator("span[class*='_checked_']")).to_have_count(1, timeout=5000)
         except AssertionError as exc:
             raise AssertionError(f"Enable Kiosk is OFF in component '{name}'.") from exc
+        if self.kiosk_pin_input.is_visible():
+            self.last_kiosk_exit_pin = self.kiosk_pin_input.input_value().strip()
         return name
 
     def verify_kiosk_enabled(
@@ -125,21 +128,37 @@ class KioskComponentMixin:
         """Find the newest Kiosk-type component in the table, open Configure, and return its name."""
         return self._open_first_component_by_type("kiosk")
 
-    def verify_kiosk_show_notifications_enabled(self, name: str | None = None) -> str:
-        """Open Kiosk component `name` (or the latest Kiosk component) and assert Show Notifications is checked."""
+    def _verify_kiosk_show_notifications_state(
+        self,
+        name: str | None = None,
+        *,
+        expected_enabled: bool = True,
+    ) -> str:
+        """Open Kiosk component `name` (or latest) and assert Show Notifications matches `expected_enabled`."""
         name = self._open_and_assert_kiosk_enabled(name)
-
         self.expect_visible(self.kiosk_show_notifications_checkbox, "Show Notifications checkbox")
+        state_cls = "_checked_" if expected_enabled else "_unchecked_"
+        state_label = "ON/checked" if expected_enabled else "OFF/unchecked"
         try:
             expect(
-                self.kiosk_show_notifications_checkbox.locator("span[class*='_checked_']")
+                self.kiosk_show_notifications_checkbox.locator(f"span[class*='{state_cls}']")
             ).to_have_count(1, timeout=5000)
         except AssertionError as exc:
-            self.screenshot("kiosk_show_notifications_off")
-            raise AssertionError(f"Kiosk 'Show Notifications' is OFF/unchecked in component '{name}'.") from exc
+            self.screenshot(f"kiosk_show_notifications_unexpected_{'on' if not expected_enabled else 'off'}")
+            raise AssertionError(
+                f"Expected Kiosk 'Show Notifications' to be {state_label} in component '{name}'."
+            ) from exc
 
-        self.screenshot("kiosk_show_notifications_on")
+        self.screenshot(f"kiosk_show_notifications_{'on' if expected_enabled else 'off'}")
         return name
+
+    def verify_kiosk_show_notifications_enabled(self, name: str | None = None) -> str:
+        """Open Kiosk component `name` (or the latest Kiosk component) and assert Show Notifications is checked."""
+        return self._verify_kiosk_show_notifications_state(name, expected_enabled=True)
+
+    def verify_kiosk_show_notifications_disabled(self, name: str | None = None) -> str:
+        """Open Kiosk component `name` (or the latest Kiosk component) and assert Show Notifications is unchecked."""
+        return self._verify_kiosk_show_notifications_state(name, expected_enabled=False)
 
     def _open_and_enable_kiosk_if_off(self, name: str | None = None, pin: str = "1234") -> tuple[str, bool]:
         """Open Kiosk component `name` (or newest Kiosk row) and enable Kiosk (+ fill empty PIN) if OFF."""
@@ -154,30 +173,53 @@ class KioskComponentMixin:
             self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
             if not self.kiosk_pin_input.input_value().strip():
                 self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
+            self.last_kiosk_exit_pin = self.kiosk_pin_input.input_value().strip()
             return name, True
+        if self.kiosk_pin_input.is_visible():
+            self.last_kiosk_exit_pin = self.kiosk_pin_input.input_value().strip()
         return name, False
 
-    def enable_kiosk_show_notifications(
+    def _set_kiosk_show_notifications(
         self,
+        *,
+        target_enabled: bool,
         name: str | None = None,
         enable_kiosk_if_off: bool = False,
         pin: str = "1234",
         whitelisted_apps: tuple[str, ...] | list[str] = (),
-    ) -> str:
-        """Open Kiosk component `name`, turn Show Notifications ON (and Kiosk ON if `enable_kiosk_if_off`), save if changed, and verify."""
+    ) -> tuple[str, bool]:
+        """Open Kiosk component `name`, ensure Show Notifications is `target_enabled`, save if changed, and verify."""
         if enable_kiosk_if_off:
-            name, changed = self._open_and_enable_kiosk_if_off(name, pin)
+            name, kiosk_changed = self._open_and_enable_kiosk_if_off(name, pin)
         else:
             name = self._open_and_assert_kiosk_enabled(name)
-            changed = False
+            kiosk_changed = False
 
         self.expect_visible(self.kiosk_show_notifications_checkbox, "Show Notifications checkbox")
-        if self.kiosk_show_notifications_checkbox.locator("span[class*='_unchecked_']").count() > 0:
-            self.check_if_unchecked(self.kiosk_show_notifications_checkbox, "Show Notifications")
-            changed = True
+        was_enabled = self.kiosk_show_notifications_checkbox.locator("span[class*='_checked_']").count() > 0
+        notif_changed = False
 
-        self.screenshot("kiosk_show_notifications_enabled")
-        if changed or self.update_button.is_enabled():
+        if target_enabled and not was_enabled:
+            self.check_if_unchecked(self.kiosk_show_notifications_checkbox, "Show Notifications")
+            expect(
+                self.kiosk_show_notifications_checkbox.locator("span[class*='_checked_']")
+            ).to_have_count(1, timeout=5000)
+            notif_changed = True
+        elif not target_enabled and was_enabled:
+            self.uncheck_if_checked(self.kiosk_show_notifications_checkbox, "Show Notifications")
+            expect(
+                self.kiosk_show_notifications_checkbox.locator("span[class*='_unchecked_']")
+            ).to_have_count(1, timeout=5000)
+            notif_changed = True
+        else:
+            log.info(
+                "Kiosk 'Show Notifications' in '%s' is already %s — leaving as-is.",
+                name,
+                "ON" if target_enabled else "OFF (Show None)",
+            )
+
+        self.screenshot(f"kiosk_show_notifications_{'enabled' if target_enabled else 'disabled'}")
+        if kiosk_changed or notif_changed:
             self.click(self.update_button, "Update button")
             self.page.wait_for_timeout(1000)
             if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
@@ -190,10 +232,48 @@ class KioskComponentMixin:
                         f"Failed to save Kiosk Show Notifications: {self.form_error_banner.first.inner_text()}"
                     )
             self.expect_visible(self.heading, "Policy Components heading after Update")
-            return self.verify_kiosk_show_notifications_enabled(name)
+            self._verify_kiosk_show_notifications_state(name, expected_enabled=target_enabled)
+        else:
+            self.menu.open_policy_components()
+            self.expect_visible(self.heading, "Policy Components heading (no changes needed)")
+        return name, notif_changed
 
-        self.screenshot("kiosk_show_notifications_on")
-        return name
+    def enable_kiosk_show_notifications(
+        self,
+        name: str | None = None,
+        enable_kiosk_if_off: bool = False,
+        pin: str = "1234",
+        whitelisted_apps: tuple[str, ...] | list[str] = (),
+    ) -> str:
+        """Open Kiosk component `name`, turn Show Notifications ON (and Kiosk ON if `enable_kiosk_if_off`), save if changed, and verify."""
+        comp_name, _ = self._set_kiosk_show_notifications(
+            target_enabled=True,
+            name=name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin,
+            whitelisted_apps=whitelisted_apps,
+        )
+        return comp_name
+
+    def disable_kiosk_show_notifications(
+        self,
+        name: str | None = None,
+        enable_kiosk_if_off: bool = False,
+        pin: str = "1234",
+        whitelisted_apps: tuple[str, ...] | list[str] = (),
+    ) -> tuple[str, bool]:
+        """
+        TC-55 (Web): Open Kiosk component `name`, turn Show Notifications OFF ('Show None') if
+        currently enabled (and leave it OFF if already disabled), save if changed, and verify.
+        Returns `(component_name, was_changed)`.
+        """
+        return self._set_kiosk_show_notifications(
+            target_enabled=False,
+            name=name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin,
+            whitelisted_apps=whitelisted_apps,
+        )
 
     def _step_time_segment(self, current: int, target: int, modulus: int) -> None:
         """Adjust the currently selected time segment from `current` to `target` using shortest arrows."""

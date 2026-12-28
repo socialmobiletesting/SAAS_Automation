@@ -309,6 +309,39 @@ def test_kiosk_supports_device_language(scout_page):
         print(f"Kiosk localized Exit dialog details: {localized_details!r}")
 
 
+@allure.feature("Kiosk Mode")
+@allure.story("TC-55: Ensure notifications are hidden in Kiosk ('Show None') and displayed after exiting Kiosk mode")
+@pytest.mark.mobile
+def test_kiosk_show_none_notifications_after_exit_tc55_on_device(scout_page):
+    """
+    Test Steps (TC 55 - Device):
+        1. Verify the device is in Kiosk mode (and whitelisted apps if `KIOSK_WHITELISTED_APPS` is set).
+        2. Verify no notification option/icon (`com.sonim.kiosk:id/notificationIV` / softkey / shade)
+           is displayed on the Kiosk homescreen ('Show None'); fail if present.
+        3. Wait 30s (`KIOSK_NOTIFICATION_WAIT_S`, printing every 5s) before exiting Kiosk so SMS/MMS/Email
+           can be sent to the device while notifications stay hidden in Kiosk.
+        4. Exit Kiosk mode with PIN (`KIOSK_PIN` / `KIOSK_DEFAULT_PIN` / `'1234'`), open `My Notifications`,
+           and verify the received notification(s) appear after exiting Kiosk mode.
+    """
+    pin = (
+        os.getenv("KIOSK_PIN", "").strip()
+        or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+        or "1234"
+    )
+    wait_timeout_s = int(os.getenv("KIOSK_NOTIFICATION_WAIT_S", "30"))
+    prompt_interval_s = int(os.getenv("KIOSK_NOTIFICATION_PROMPT_INTERVAL_S", "5"))
+    expected_apps = list(settings.test_data.kiosk_whitelisted_apps) if os.getenv("KIOSK_WHITELISTED_APPS") else None
+
+    with allure.step("Verify 'Show None' in Kiosk, wait 30s for SMS/MMS/Email, exit Kiosk, and check My Notifications"):
+        result = scout_page.verify_kiosk_show_none_notifications_after_exit(
+            pin=pin,
+            wait_timeout_s=wait_timeout_s,
+            prompt_interval_s=prompt_interval_s,
+            expected_apps=expected_apps,
+        )
+        print(f"Kiosk TC-55 Show None post-exit notifications verified on device: {result}")
+
+
 @allure.feature("Contact Transfer")
 @allure.story("Check all options are accessible in Contact Transfer application")
 @pytest.mark.mobile

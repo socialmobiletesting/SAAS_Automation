@@ -158,6 +158,45 @@ def test_kiosk_show_notifications_enabled(logged_in_page):
 
 
 @allure.feature("Kiosk Mode")
+@allure.story("TC-55: Show Notifications checkbox is disabled/unchecked ('Show None') under Kiosk View Design")
+@pytest.mark.web
+def test_kiosk_show_notifications_disabled(logged_in_page):
+        """
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`).
+            2. Navigate to Management > Feature Phone > Policy Components.
+            3. Open target Kiosk component (`KIOSK_COMPONENT_NAME` or newest Kiosk row).
+            4. If Enable Kiosk is OFF, turn it ON; if 'Show Notifications' is enabled, uncheck it
+               and click Update to save ('Show None'); if already disabled, leave it as-is.
+
+        Expected Results:
+            Passes once Enable Kiosk is ON and 'Show Notifications' is OFF/unchecked.
+        """
+        target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        pin = (
+                os.getenv("KIOSK_EXIT_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
+
+        with allure.step("Open Kiosk component, disable Show Notifications if enabled (leave if already OFF), and verify"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, changed = components_page.disable_kiosk_show_notifications(
+                        name=target_component,
+                        enable_kiosk_if_off=True,
+                        pin=pin,
+                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
+                )
+
+        if changed:
+                print(f"'Show Notifications' was ON -> disabled ('Show None') and saved in Kiosk component {comp_name!r}.")
+        else:
+                print(f"'Show Notifications' was already OFF/disabled ('Show None') in Kiosk component {comp_name!r} — left as-is.")
+
+
+@allure.feature("Kiosk Mode")
 @allure.story("Configured whitelisted apps are listed under Kiosk App Icon Order")
 @pytest.mark.web
 def test_kiosk_whitelisted_apps_listed(logged_in_page):

@@ -152,13 +152,31 @@ class AdbClient:
             locale = self.run("shell", "getprop", "ro.product.locale")
         return locale
 
-    def get_package_notifications(self, package_name: str) -> list[dict]:
-        """Return parsed active NotificationRecord entries for `package_name`."""
-        dump = self.run("shell", "dumpsys", "notification", "--noredact")
+    @staticmethod
+    def _parse_notification_records(
+        dump: str,
+        package_name: str | None = None,
+        include_ongoing: bool = True,
+    ) -> list[dict]:
+        """Parse `NotificationRecord(...)` entries from `dumpsys notification --noredact`."""
         records = []
         for block in dump.split("NotificationRecord(")[1:]:
-            if f"pkg={package_name} " not in block.splitlines()[0]:
+            header = block.splitlines()[0]
+            pkg_match = re.search(r"\bpkg=([^\s]+)", header)
+            pkg = pkg_match.group(1) if pkg_match else ""
+            if package_name is not None and pkg != package_name:
                 continue
+
+            flags_match = re.search(r"\bflags=([^\s\n]+)", block)
+            flags = flags_match.group(1) if flags_match else ""
+            is_ongoing = any(
+                flag in flags for flag in ("ONGOING_EVENT", "FOREGROUND_SERVICE", "NO_CLEAR")
+            )
+            if not include_ongoing and is_ongoing:
+                continue
+
+            key_match = re.search(r"\bkey=([^\s\n]+)", block)
+            cat_match = re.search(r"\bcategory=([^\s\n)]+)", block)
             icon_match = re.search(r"\bicon=(Icon\([^\n]+?\))", block)
             when_match = re.search(r"\bwhen=([^\s\n]+)", block)
             title_match = re.search(r"android\.title(?:\.big)?=String \(([^\n]*)\)", block)
@@ -168,6 +186,11 @@ class AdbClient:
             prog_max_match = re.search(r"android\.progressMax=Integer \((\d+)\)", block)
             records.append(
                 {
+                    "package": pkg,
+                    "key": key_match.group(1) if key_match else "",
+                    "flags": flags,
+                    "ongoing": is_ongoing,
+                    "category": cat_match.group(1) if cat_match else "",
                     "icon": icon_match.group(1) if icon_match else "",
                     "when": when_match.group(1) if when_match else "",
                     "title": title_match.group(1) if title_match else "",
@@ -179,6 +202,16 @@ class AdbClient:
                 }
             )
         return records
+
+    def get_package_notifications(self, package_name: str) -> list[dict]:
+        """Return parsed active NotificationRecord entries for `package_name`."""
+        dump = self.run("shell", "dumpsys", "notification", "--noredact")
+        return self._parse_notification_records(dump, package_name=package_name, include_ongoing=True)
+
+    def get_all_notifications(self, include_ongoing: bool = True) -> list[dict]:
+        """Return all parsed active NotificationRecord entries from the device."""
+        dump = self.run("shell", "dumpsys", "notification", "--noredact")
+        return self._parse_notification_records(dump, package_name=None, include_ongoing=include_ongoing)
 
     def is_bluetooth_enabled(self) -> bool:
         """Return True if Bluetooth is enabled on the device."""

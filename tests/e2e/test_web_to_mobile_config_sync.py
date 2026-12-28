@@ -135,6 +135,45 @@ def test_to_verify_the_silent_upgrade_field_for_app_updates(scout_page):
                 scout_page.open_scout()
 
 
+def _sync_kiosk_policy_with_device(
+        logged_in_page,
+        request,
+        *,
+        target_name: str,
+        policy_name: str,
+        sync_timeout_s: int,
+        poll_interval_s: int,
+        attachment_text: str,
+        attachment_name: str,
+) -> tuple[object, str, str, str]:
+        """Update Policy on Web, verify Kiosk component attachment, and wait for SCOUT version sync."""
+        SidebarMenu(logged_in_page).open_policies()
+        policies_page = PoliciesPage(logged_in_page).verify_loaded()
+        policies_page.refresh_policy_version(
+                policy_name=policy_name,
+                kiosk_component_name=target_name,
+        )
+        policies_page.verify_kiosk_component_attached(policy_name, target_name)
+        SidebarMenu(logged_in_page).open_policies()
+        policies_page = PoliciesPage(logged_in_page).verify_loaded()
+        web_version = policies_page.get_policy_version(policy_name)
+        allure.attach(
+                f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n{attachment_text}",
+                name=attachment_name,
+                attachment_type=allure.attachment_type.TEXT,
+        )
+
+        with allure.step("3. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
+                scout_page = request.getfixturevalue("scout_page")
+                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
+                        expected_policy_name=policy_name,
+                        expected_policy_version=web_version,
+                        timeout_s=sync_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                )
+        return scout_page, web_version, synced_name, synced_version
+
+
 def _sync_policy_and_exit_kiosk_e2e(
         logged_in_page,
         request,
@@ -147,30 +186,16 @@ def _sync_policy_and_exit_kiosk_e2e(
         pin_label: str,
 ) -> tuple[str, str, str, bool]:
         """Update Policy on Web, wait for SCOUT Information version sync, verify Kiosk, and exit with `exit_pin`."""
-        SidebarMenu(logged_in_page).open_policies()
-        policies_page = PoliciesPage(logged_in_page).verify_loaded()
-        policies_page.refresh_policy_version(
+        scout_page, web_version, synced_name, synced_version = _sync_kiosk_policy_with_device(
+                logged_in_page,
+                request,
+                target_name=target_name,
                 policy_name=policy_name,
-                kiosk_component_name=target_name,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+                attachment_text=f"{pin_label}: {exit_pin}",
+                attachment_name="Web Kiosk Exit PIN & Policy Version",
         )
-        policies_page.verify_kiosk_component_attached(policy_name, target_name)
-        SidebarMenu(logged_in_page).open_policies()
-        policies_page = PoliciesPage(logged_in_page).verify_loaded()
-        web_version = policies_page.get_policy_version(policy_name)
-        allure.attach(
-                f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n{pin_label}: {exit_pin}",
-                name="Web Kiosk Exit PIN & Policy Version",
-                attachment_type=allure.attachment_type.TEXT,
-        )
-
-        with allure.step("3. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
-                scout_page = request.getfixturevalue("scout_page")
-                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
-                        expected_policy_name=policy_name,
-                        expected_policy_version=web_version,
-                        timeout_s=sync_timeout_s,
-                        poll_interval_s=poll_interval_s,
-                )
 
         with allure.step("4-5. Device: Verify Kiosk applied, enter Exit PIN, and verify Kiosk exited to main screen"):
                 in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
@@ -1558,6 +1583,97 @@ def test_call_screening_outgoing_calls_tc75_e2e(logged_in_page, request) -> None
                         f"E2E Call Screening (TC-75) PASSED: component={comp_name!r}, policy={synced_name!r}, "
                         f"web_version={web_version!r}, device_version={synced_version!r}, "
                         f"web_details={web_details}, device_result={device_result}"
+                )
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("TC-55 E2E: Disable Show Notifications ('Show None') on Web, sync Policy Version, verify notifications hidden in Kiosk while receiving SMS/MMS/Email, exit Kiosk, and verify notifications shown")
+@pytest.mark.e2e
+def test_kiosk_show_none_notifications_after_exit_tc55_e2e(logged_in_page, request) -> None:
+        """
+        E2E (TC 55):
+            1. Web: Login, open `KIOSK_COMPONENT_NAME` (e.g. `dev-kiosk-1`), enable Kiosk if OFF,
+               and ensure `Show Notifications` is disabled ('Show None') — unchecking & saving if ON,
+               or leaving untouched if already OFF.
+            2. Web: Ensure the Kiosk component is attached to `POLICY_NAME` (`dev` by default), push
+               Policy update if needed, and read Web Policy Version.
+            3. Device: Poll `SCOUT Information` until device Policy Name & Version match Web.
+            4. Device: Verify Kiosk mode is applied and NO notification icon/option/shade is shown
+               on the Kiosk homescreen ('Show None').
+            5. Device: Wait `KIOSK_NOTIFICATION_WAIT_S` (default `45`s, printing every `5`s) before
+               exiting Kiosk so SMS/MMS/Email can be sent while notifications stay hidden in Kiosk.
+            6. Device: Exit Kiosk mode with PIN, open `My Notifications`, and verify the received
+               notification(s) are displayed after exiting Kiosk mode.
+        """
+        component_name = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
+        policy_name = (
+                os.getenv("POLICY_NAME", "").strip()
+                or os.getenv("KIOSK_POLICY_NAME", "").strip()
+                or "dev"
+        )
+        default_pin = (
+                os.getenv("KIOSK_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
+        sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
+        poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
+        notif_wait_s = int(os.getenv("KIOSK_NOTIFICATION_WAIT_S", "45"))
+        notif_prompt_interval_s = int(os.getenv("KIOSK_NOTIFICATION_PROMPT_INTERVAL_S", "5"))
+        expected_apps = (
+                list(settings.test_data.kiosk_whitelisted_apps)
+                if os.getenv("KIOSK_WHITELISTED_APPS")
+                else None
+        )
+
+        with allure.step("1. Web: Disable Show Notifications ('Show None') if enabled on Kiosk component"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                target_name, web_changed = components_page.disable_kiosk_show_notifications(
+                        name=component_name,
+                        enable_kiosk_if_off=True,
+                        pin=default_pin,
+                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
+                )
+                exit_pin = (
+                        os.getenv("KIOSK_PIN", "").strip()
+                        or getattr(components_page, "last_kiosk_exit_pin", "").strip()
+                        or default_pin
+                )
+                print(
+                        f"Web Kiosk Show Notifications on {target_name!r}: "
+                        f"{'turned OFF and saved' if web_changed else 'already OFF (left as-is)'}; "
+                        f"exit_pin={exit_pin!r}"
+                )
+
+        scout_page, web_version, synced_name, synced_version = _sync_kiosk_policy_with_device(
+                logged_in_page,
+                request,
+                target_name=target_name,
+                policy_name=policy_name,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+                attachment_text=f"Show Notifications Disabled (changed={web_changed})\nExit PIN: {exit_pin}",
+                attachment_name="Web Kiosk Show None & Policy Version",
+        )
+
+        with allure.step("4-6. Device: Verify 'Show None' in Kiosk, wait for SMS/MMS/Email, exit Kiosk, and verify My Notifications"):
+                device_result = scout_page.verify_kiosk_show_none_notifications_after_exit(
+                        pin=exit_pin,
+                        wait_timeout_s=notif_wait_s,
+                        prompt_interval_s=notif_prompt_interval_s,
+                        expected_apps=expected_apps,
+                )
+                allure.attach(
+                        f"Device TC-55 Result: {device_result}",
+                        name="Device Kiosk Show None Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E Kiosk Show None (TC-55) PASSED: component={target_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"web_changed={web_changed}, device_result={device_result}"
                 )
 
 

@@ -77,6 +77,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "Kiosk Mode: Ensure Kiosk & Show Notifications are ON and updated via Web"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_show_notifications_enabled -q -s
 
+"Kiosk Mode (TC 55): Disable Show Notifications ('Show None') if ON (or leave OFF if already disabled) via Web"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py::test_kiosk_show_notifications_disabled -q -s
+
 "Kiosk Mode (TC 56 / TC 57): Enable Kiosk Schedule and set Start Time & End Time via Web"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:KIOSK_START_TIME="11:15"; $env:KIOSK_END_TIME="11:17"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_schedule_set_time -q -s
 
@@ -204,6 +207,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Kiosk Whitelisted Apps: Enable Kiosk & add apps on Web, update Policy & check Version sync on SCOUT Information, verify Kiosk applied & whitelisted apps on Homescreen"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_whitelisted_apps_e2e -q -s
 
+"E2E Kiosk Show None (TC 55): Ensure Show Notifications is OFF on Web, sync Policy Version, verify hidden in Kiosk, wait for SMS/MMS/Email, exit Kiosk, and verify notifications shown"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_NOTIFICATION_WAIT_S="45"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_show_none_notifications_after_exit_tc55_e2e -q -s
+
 "E2E Contact Transfer: Verify all Contact Transfer options on General component (Web), enable Bluetooth if OFF, and verify all Contact Transfer options on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_all_options_accessible_e2e -q -s
 
@@ -283,6 +289,9 @@ pytest tests/mobile/test_device_settings_validation.py::test_kiosk_whitelisted_a
 
 "Kiosk Mode: Verify Notification Bar opens in Kiosk Mode on device"
 pytest tests/mobile/test_device_settings_validation.py::test_kiosk_notification_opens_on_device -q -s
+
+"Kiosk Mode (TC 55): Verify no notification option in Kiosk ('Show None'), wait 30s for SMS/MMS/Email, exit Kiosk, and verify notifications in My Notifications"
+pytest tests/mobile/test_device_settings_validation.py::test_kiosk_show_none_notifications_after_exit_tc55_on_device -q -s
 
 "Kiosk Mode: Verify Kiosk schedule activates/deactivates at Start & End time on device"
 $env:KIOSK_START_TIME="16:06"; $env:KIOSK_END_TIME="16:07"; pytest tests/mobile/test_device_settings_validation.py::test_kiosk_schedule_start_and_end_time -q -s
