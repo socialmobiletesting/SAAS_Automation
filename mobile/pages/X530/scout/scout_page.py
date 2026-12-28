@@ -1238,12 +1238,15 @@ class ScoutPage(MobileBasePage):
         log.info(f"DEBUG kiosk_information present immediately: {self.is_element_present(self.scout_setup_kiosk_option)}")
 
     def is_kiosk_applied(self) -> bool:
-        """Dismiss any blocking alert, press Home, and quickly return whether Kiosk layout is visible."""
+        """Dismiss any blocking alert, press Home, and quickly return whether Kiosk layout or Exit PIN dialog is visible."""
         self.dismiss_alert_if_present()
         self.adb.press_key("home")
         if self.dismiss_alert_if_present():
             self.adb.press_key("home")
-        in_kiosk = self.is_element_present_fast(self.kiosk_parent_layout, timeout_s=1.5)
+        in_kiosk = (
+            self.is_element_present_fast(self.kiosk_parent_layout, timeout_s=1.5)
+            or self.is_element_present_fast(self.kiosk_pin_input, timeout_s=0.3)
+        )
         log.info(f"Device Kiosk mode applied: {in_kiosk}")
         return in_kiosk
 
@@ -1397,15 +1400,26 @@ class ScoutPage(MobileBasePage):
         log.info(f"Kiosk mode exited at scheduled End Time ({end_time}).")
         print(f"[{ended_at:%H:%M:%S}] Kiosk ENDED / exited on device at scheduled End Time ({end_time}).")
 
+    def is_main_home_screen_displayed(self) -> bool:
+        """Press Home and return True if the main Launcher home screen (`com.sonim.launcher`) is visible."""
+        self.adb.press_key("home")
+        on_main = self.is_element_present_fast(self.launcher_package, timeout_s=3.0)
+        log.info(f"Device main home screen (com.sonim.launcher) displayed: {on_main}")
+        return on_main
+
     def exit_kiosk_mode(self, pin: str = "1234") -> None:
-        """Tap the Kiosk exit icon, enter `pin`, submit, and verify Kiosk mode exits."""
+        """Tap the Kiosk exit icon, enter `pin`, submit, and verify Kiosk mode exits to main home screen."""
         if not self.is_kiosk_applied():
             self.adb.press_key("home")
         assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
-        assert self.is_element_present_fast(self.kiosk_exit_icon, timeout_s=1.0), (
-            "Kiosk exit icon (com.sonim.kiosk:id/exitKioskModeIV) is not visible"
-        )
-        self.tap_uiautomator(self.kiosk_exit_icon, "Exit Kiosk Mode icon")
+        if self.is_element_present_fast(self.kiosk_pin_input, timeout_s=0.3):
+            self.adb.press_key("back")
+            time.sleep(0.3)
+        if not self.is_element_present_fast(self.kiosk_pin_input, timeout_s=0.3):
+            assert self.is_element_present_fast(self.kiosk_exit_icon, timeout_s=1.0), (
+                "Kiosk exit icon (com.sonim.kiosk:id/exitKioskModeIV) is not visible"
+            )
+            self.tap_uiautomator(self.kiosk_exit_icon, "Exit Kiosk Mode icon")
 
         pin_field = self.wait_visible(
             AppiumBy.ANDROID_UIAUTOMATOR,
@@ -1423,7 +1437,10 @@ class ScoutPage(MobileBasePage):
             "Device did not exit Kiosk mode after entering PIN"
         )
         assert not self.is_kiosk_applied(), "Device is still in Kiosk mode after exit"
-        log.info("Exited Kiosk mode successfully.")
+        assert self.is_main_home_screen_displayed(), (
+            "Device exited Kiosk mode, but main home screen (com.sonim.launcher) is not displayed"
+        )
+        log.info("Exited Kiosk mode successfully and returned to main home screen.")
 
     def verify_kiosk_localized_language(self, english_pin_hint: str = "Enter exit PIN") -> str:
         """Verify Kiosk is active, device locale is non-English, and Exit PIN text is localized."""

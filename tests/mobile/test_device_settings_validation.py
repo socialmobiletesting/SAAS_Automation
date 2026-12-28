@@ -225,27 +225,65 @@ def test_kiosk_schedule_start_and_end_time(scout_page):
         print(f"Kiosk applied at {start_time} and exited at {end_time}.")
 
 
+def _verify_exit_kiosk_mode(scout_page, pin: str) -> None:
+    """Exit Kiosk mode with `pin` and assert Kiosk exited to the main home screen."""
+    with allure.step(f"Exit Kiosk mode using PIN {pin!r} and verify Kiosk exited to main screen"):
+        scout_page.exit_kiosk_mode(pin=pin)
+        assert not scout_page.is_kiosk_applied(), "Device is still in Kiosk mode after entering PIN."
+        assert scout_page.is_main_home_screen_displayed(), (
+            "Device did not return to the main home screen after exiting Kiosk mode."
+        )
+        print(f"Exited Kiosk mode successfully with PIN {pin!r} and verified main home screen.")
+
+
 @allure.feature("Kiosk Mode")
-@allure.story("User should be able to exit from Kiosk mode using PIN")
+@allure.story("TC-58: User should be able to exit from Kiosk mode using random/custom PIN")
 @pytest.mark.mobile
 def test_exit_kiosk_mode_with_pin(scout_page):
 
 
     """
-    Test Steps:
+    Test Steps (TC 58):
         1.DUT should be flashed with appropriate latest software.
         2.Create OTA for kiosk mode resource
         3.Login as Enterprise Admin,Create OTA for kiosk mode resources
         4. Apply the Kiosk mode resource on the device.
-        5. Enter the Kiosk Exit PIN and exit Kiosk mode.
+        5. Prompt for the Kiosk Exit PIN (or read KIOSK_PIN) and exit Kiosk mode.
+        6. Verify device exited Kiosk mode and returned to the main home screen.
 
     Expected Results:
            1.when the user enters the correct Kiosk Exit PIN,
-            the device should exit Kiosk mode and return to the home screen.
+            the device should exit Kiosk mode and return to the main home screen.
     """
-    with allure.step("Exit Kiosk mode using PIN 1234 and verify Kiosk is exited"):
-        scout_page.exit_kiosk_mode(pin="1234")
-        print("Exited Kiosk mode successfully.")
+    pin = os.getenv("KIOSK_PIN", "").strip()
+    if not pin:
+        try:
+            pin = input("Enter Kiosk Exit PIN: ").strip()
+        except (EOFError, OSError):
+            pin = ""
+    assert pin, "Provide the Kiosk Exit PIN at the prompt (run with `-s`) or via KIOSK_PIN."
+    _verify_exit_kiosk_mode(scout_page, pin)
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("TC-59: User should be able to exit from Kiosk mode using default PIN (1234)")
+@pytest.mark.mobile
+def test_exit_kiosk_mode_with_default_pin(scout_page):
+    """
+    Test Steps (TC 59):
+        1.DUT should be flashed with appropriate latest software.
+        2.Create OTA for kiosk mode resource
+        3.Login as Enterprise Admin,Create OTA for kiosk mode resources
+        4. Apply the Kiosk mode resource on the device with default Exit PIN (1234).
+        5. Enter the default Kiosk Exit PIN (KIOSK_DEFAULT_PIN, default '1234') and exit Kiosk mode.
+        6. Verify device exited Kiosk mode and returned to the main home screen.
+
+    Expected Results:
+           1.When the user enters the default Kiosk Exit PIN (1234),
+            the device should exit Kiosk mode and return to the main home screen.
+    """
+    default_pin = os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip() or "1234"
+    _verify_exit_kiosk_mode(scout_page, default_pin)
 
 
 @allure.feature("Kiosk Mode")

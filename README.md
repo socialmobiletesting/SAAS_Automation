@@ -269,8 +269,11 @@ pytest tests/mobile/test_device_settings_validation.py::test_kiosk_notification_
 "Kiosk Mode: Verify Kiosk schedule activates/deactivates at Start & End time on device"
 $env:KIOSK_START_TIME="16:06"; $env:KIOSK_END_TIME="16:07"; pytest tests/mobile/test_device_settings_validation.py::test_kiosk_schedule_start_and_end_time -q -s
 
-"Kiosk Mode: Exit Kiosk Mode using Exit PIN on device"
+"Kiosk Mode (TC 58): Exit Kiosk Mode using random/custom Exit PIN on device (prompts for PIN before exit)"
 pytest tests/mobile/test_device_settings_validation.py::test_exit_kiosk_mode_with_pin -q -s
+
+"Kiosk Mode (TC 59): Exit Kiosk Mode using default Exit PIN (1234) on device"
+pytest tests/mobile/test_device_settings_validation.py::test_exit_kiosk_mode_with_default_pin -q -s
 
 "Kiosk Mode: Verify Kiosk Mode UI matches the selected device language"
 pytest tests/mobile/test_device_settings_validation.py::test_kiosk_supports_device_language -q -s
