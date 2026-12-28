@@ -20,7 +20,7 @@ import time
 
 from config import settings
 from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled, enable_developer_options_via_build_number_taps, applications_listed_under_the_setup_tabs, applications_listed_under_the_utilities_tabs, applications_listed_under_the_support_tabs
-from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component, navigate_devices_dashboard_search_serial_number
+from flows.web_flows import create_and_open_component, navigate_to_feature_phone_devices, create_policy_and_assign_component, navigate_devices_dashboard_search_serial_number
 
 
 @allure.feature("Policy sync with DUT")
@@ -35,11 +35,10 @@ def test_check_policy_version_matches(logged_in_page, scout_page):
 
         with allure.step("Policy sync happened from web portal"):
                 navigate_to_feature_phone_devices(logged_in_page)
-                # create_and_open_security_component(logged_in_page, component_name)
-                policy_components_page = create_and_open_security_component(logged_in_page, component_name)
+                policy_components_page = create_and_open_component(logged_in_page, component_name, "Security")
                 policy_components_page.enable_usb_debugging()
 
-                create_policy_and_assign_security_component(logged_in_page, policy_name, component_name)
+                create_policy_and_assign_component(logged_in_page, policy_name, component_name, "Security")
                 time.sleep(5)
                 navigate_devices_dashboard_search_serial_number(logged_in_page, device_serial_number, policy_name)
 

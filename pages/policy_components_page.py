@@ -10,7 +10,6 @@ class PolicyComponentsPage(BasePage):
         self.add_component_trigger = page.locator("//span[text()='Add Component']")
         self.add_popup_heading = page.get_by_text("Add Policy Component")
         self.type_dropdown = page.locator("[data-testid='type'] div[class*='dropdown']")
-        self.dropdown_security_option = page.locator("//span[text()='Security']")
         self.name_input = page.locator("[data-testid='name'] input")
         self.submit_button = page.get_by_test_id("add-undefined-undefined")
         self.search_input = page.locator("input[placeholder='Search']")
@@ -37,18 +36,22 @@ class PolicyComponentsPage(BasePage):
         self.screenshot("policy_components_page")
         return self
 
-    def create_security_component(self, name: str) -> None:
+    def create_component(self, name: str, component_type: str) -> None:
+        """Create a Policy Component of the given type (e.g. 'Security',
+        'General', 'Application' — whatever option text the 'type' dropdown
+        shows), with the given name."""
         self.click(self.add_component_trigger, "Add Component trigger")
         self.expect_visible(self.add_popup_heading, "Add Policy Component popup heading")
 
         self.click(self.type_dropdown, "component type dropdown")
-        self.click(self.dropdown_security_option, "Security option")
+        dropdown_type_option = self.page.locator(f"//span[text()='{component_type}']")
+        self.click(dropdown_type_option, f"{component_type} option")
 
         self.fill(self.name_input, name, "component name")
         self.click(self.submit_button, "Add/submit button")
         # self.fill(self.search_input, name, "component search box")
 
-    def search_security_component_name(self, name: str) -> None:
+    def search_component_name(self, name: str) -> None:
         # self.fill(self.search_input, name, "component search box")
         self.search(name, "component search box")
 
@@ -57,9 +60,12 @@ class PolicyComponentsPage(BasePage):
         row.wait_for(timeout=self.timeout)
 
         if row.count() == 0 or not row.first.is_visible():
-            raise AssertionError(f"Security component '{name}' not found in the list.")
+            raise AssertionError(f"Component '{name}' not found in the list.")
 
         self.click(row.locator("button[title='Configure']"), f"Configure button for '{name}'")
+
+
+#-------Security component configs------------------------------------------------------------------
 
     def enable_usb_debugging(self) -> None:
         """Enable Developer Options + USB Debugging, both 'enable by default'
@@ -91,4 +97,5 @@ class PolicyComponentsPage(BasePage):
     #     self.expect_visible(self.usb_connection_settings, "USB Connection Settings")
     #     self.toggle_switch_off(self.usb_connection_settings, "USB Connection Settings disabled")
     #     self.uncheck_if_checked(self.usb_connection_enable_by_default, "USB Connection Settings change allowed")
+   
    

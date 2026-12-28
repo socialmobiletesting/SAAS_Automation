@@ -34,9 +34,9 @@ def navigate_to_feature_phone_devices(page) -> DevicesPage:
     return devices_page
 
 
-def create_and_open_security_component(page, name: str) -> PolicyComponentsPage:
-    """Devices -> Policy Components -> create a Security component -> open it
-    for configuration.
+def create_and_open_component(page, name: str, component_type: str) -> PolicyComponentsPage:
+    """Devices -> Policy Components -> create a component of the given type
+    (e.g. "Security", "General", "Application") -> open it for configuration.
 
     Requires the Devices page to already be open (i.e. call
     `navigate_to_feature_phone_devices` first). Shared by the policy-component
@@ -47,16 +47,16 @@ def create_and_open_security_component(page, name: str) -> PolicyComponentsPage:
     # devices_page.open_policy_components()
 
     side_bar_menu = SidebarMenu(page)
-    side_bar_menu.open_policy_components()   
+    side_bar_menu.open_policy_components()
 
     policy_components_page = PolicyComponentsPage(page)
     policy_components_page.verify_loaded()
-    policy_components_page.create_security_component(name)
+    policy_components_page.create_component(name, component_type)
     policy_components_page.open_component_for_configuration(name)
     # policy_components_page.enable_usb_debugging()
     return policy_components_page
 
-def create_policy_and_assign_security_component(page, policy_name: str, component_name: str) -> PoliciesPage:
+def create_policy_and_assign_component(page, policy_name: str, component_name: str, component_type: str) -> PoliciesPage:
     # devices_page = DevicesPage(page)
     # devices_page.open_policies()
 
@@ -67,7 +67,7 @@ def create_policy_and_assign_security_component(page, policy_name: str, componen
     policies_page.verify_loaded()
     policies_page.create_policy(policy_name)
     policies_page.open_policy_for_configuration(policy_name)
-    policies_page.attach_custom_security_component(component_name)
+    policies_page.attach_custom_component(component_name, component_type)
     return policies_page
 
 def navigate_devices_dashboard_search_serial_number(page, device_serial_number: str, policy_name: str) -> DevicesPage:
@@ -81,6 +81,11 @@ def navigate_devices_dashboard_search_serial_number(page, device_serial_number: 
     device_page.change_device_policy(device_serial_number, policy_name=policy_name)
     return device_page
 
+def add_application_in_repo(page):
+    side_bar_menu = SidebarMenu(page)
+    side_bar_menu.close_nested_menu()
+
+    side_bar_menu.open_application_repository()
 
 
 

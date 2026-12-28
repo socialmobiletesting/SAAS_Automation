@@ -11,8 +11,6 @@ class PoliciesPage(BasePage):
         self.name_input = page.locator("[data-testid='name'] input")
         self.submit_button = page.get_by_test_id("add-undefined-undefined")
         self.menu = SidebarMenu(page)
-        self.tabs_header_security = page.locator("//div[text()='Security']")
-        self.dropdown_menu_security = page.locator("//span[text()='Select Security Component']")
         self.pre_default_component = page.locator("//span[text()='Default']")
         self.update_button = page.get_by_role("button", name="Update")
         # self.dropdown_table_search = page.locator("//input[@placeholder='Search']") # Bug: Not working
@@ -45,9 +43,15 @@ class PoliciesPage(BasePage):
 
         self.click(row.locator("button[title='View Components']"), f"Configure button for '{name}'")
 
-    def attach_custom_security_component(self, component_name: str) -> None:
-        self.click(self.tabs_header_security, "Security tabs header")
-        self.expect_visible(self.dropdown_menu_security, "Security dropdown header")
+    def attach_custom_component(self, component_name: str, component_type: str) -> None:
+        """Attach a custom component to the policy's given type tab (e.g.
+        'Security', 'General', 'Application' — whatever tab text the policy
+        configuration screen shows)."""
+        tabs_header = self.page.locator(f"//div[text()='{component_type}']")
+        dropdown_menu = self.page.locator(f"//span[text()='Select {component_type} Component']")
+
+        self.click(tabs_header, f"{component_type} tabs header")
+        self.expect_visible(dropdown_menu, f"{component_type} dropdown header")
         self.click(self.pre_default_component, "Select dropdown")
         self.screenshot("policies")
 
