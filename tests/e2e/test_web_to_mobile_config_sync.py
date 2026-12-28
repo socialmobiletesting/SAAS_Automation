@@ -1439,6 +1439,69 @@ def test_call_screening_default_incoming_rule_tc73_e2e(logged_in_page, request) 
                 )
 
 
+@allure.feature("Call Screening")
+@allure.story("TC-74 E2E: Configure 'Allow calls only from contacts' on Web, sync Policy Version, verify on device, wait for MT call, and confirm auto-reject")
+@pytest.mark.e2e
+def test_call_screening_incoming_allow_contacts_tc74_e2e(logged_in_page, request) -> None:
+        """
+        E2E (TC 74):
+            1. Web: Login, open `SECURITY_COMPONENT_NAME` (e.g. `dev-sec`), enable `Screen Incoming Calls`,
+               select `'Allow calls only from contacts'` under `Incoming Call Restrictions`, click Update,
+               and verify persistence.
+            2. Web: Ensure the Security component is attached to `POLICY_NAME` (`dev` by default) and read
+               Web Policy Version.
+            3. Device: Poll `SCOUT Information` until device Policy Name & Version match Web.
+            4. Device: Verify Call Screening has `Incoming Calls` enabled and `'Allow calls only from contacts'`
+               (`rb_rule1`) selected, then return Home.
+            5. Device: Wait up to `CALL_WAIT_TIMEOUT_S` (default `120`s / 2 min, printing `"Waiting for call..."`
+               every `5`s) for an incoming MT call from an unsaved number and assert it is automatically rejected.
+        """
+        target_component, policy_name, sync_timeout_s, poll_interval_s = _get_security_component_and_policy_args()
+        call_wait_timeout_s = int(os.getenv("CALL_WAIT_TIMEOUT_S", "120"))
+        call_prompt_interval_s = int(os.getenv("CALL_PROMPT_INTERVAL_S", "5"))
+
+        with allure.step("1. Web: Enable Screen Incoming Calls with 'Allow calls only from contacts' and save"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, web_rule = components_page.configure_incoming_call_allow_contacts_only(
+                        name=target_component
+                )
+                allure.attach(
+                        f"Component: {comp_name}\nIncoming Call Restrictions: {web_rule}",
+                        name="Web Call Screening TC-74 Config",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        scout_page, web_version, synced_name, synced_version = _sync_security_policy_with_device(
+                logged_in_page,
+                request,
+                comp_name=comp_name,
+                policy_name=policy_name,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+        )
+
+        with allure.step("4. Device: Verify Incoming Calls ON and rb_rule1 ('Allow calls only from contacts') selected"):
+                device_cfg = scout_page.configure_incoming_call_allow_contacts_tc74()
+
+        with allure.step("5. Device: Wait for incoming MT call (5s interval message) and verify automatic rejection"):
+                reject_result = scout_page.wait_for_incoming_call_auto_reject(
+                        wait_timeout_s=call_wait_timeout_s,
+                        prompt_interval_s=call_prompt_interval_s,
+                )
+                allure.attach(
+                        f"Device Config: {device_cfg}\nAuto-Reject Result: {reject_result}",
+                        name="Device Call Screening TC-74 Auto-Reject",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E Call Screening (TC-74) PASSED: component={comp_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"web_rule={web_rule!r}, device_cfg={device_cfg}, reject_result={reject_result}"
+                )
+
+
 
 
 

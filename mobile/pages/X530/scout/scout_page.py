@@ -2688,6 +2688,196 @@ class ScoutPage(MobileBasePage):
             "rules": rules,
         }
 
+    def _get_telecom_incoming_calls(self) -> dict[int, str]:
+        """Parse `dumpsys telecom` into `{call_id: call_block}` for `(MT - incoming)` calls."""
+        dump = self.adb.run("shell", "dumpsys", "telecom")
+        calls: dict[int, str] = {}
+        for block in re.split(r"(?=\bCallTC@\d+\b)", dump):
+            m = re.match(r"CallTC@(\d+)\b[^\n]*\(MT - incoming\)", block.strip())
+            if m:
+                calls[int(m.group(1))] = block
+        return calls
+
+    def _get_call_log_rows(self) -> list[dict[str, int | str]]:
+        """Query Android CallLog (`number`, `type`, `date`, `duration`) via adb."""
+        out = self.adb.run(
+            "shell",
+            "content",
+            "query",
+            "--uri",
+            "content://call_log/calls",
+            "--projection",
+            "number:type:date:duration",
+        )
+        rows: list[dict[str, int | str]] = []
+        for line in out.splitlines():
+            num_m = re.search(r"number=([^,]*)", line)
+            type_m = re.search(r"type=(\d+)", line)
+            date_m = re.search(r"date=(\d+)", line)
+            dur_m = re.search(r"duration=(\d+)", line)
+            if type_m and date_m:
+                rows.append(
+                    {
+                        "number": (num_m.group(1) if num_m else "").strip(),
+                        "type": int(type_m.group(1)),
+                        "date": int(date_m.group(1)),
+                        "duration": int(dur_m.group(1)) if dur_m else 0,
+                    }
+                )
+        return rows
+
+    def _get_telephony_call_state(self) -> tuple[int, str]:
+        """Return `(max_call_state, incoming_number)` from `dumpsys telephony.registry`."""
+        dump = self.adb.run("shell", "dumpsys", "telephony.registry")
+        states = [int(v) for v in re.findall(r"mCallState=(\d+)", dump)]
+        num_m = re.search(r"mCallIncomingNumber=([^\s\n]+)", dump)
+        return (max(states) if states else 0), (num_m.group(1).strip() if num_m else "")
+
+    @staticmethod
+    def _parse_telecom_time_s(block: str, event_name: str) -> float | None:
+        m = re.search(rf"(\d{{2}}:\d{{2}}:\d{{2}}\.\d{{3}})\s*-\s*{event_name}\b", block)
+        if not m:
+            return None
+        hh, mm, ss = m.group(1).split(":")
+        return int(hh) * 3600 + int(mm) * 60 + float(ss)
+
+    def wait_for_incoming_call_auto_reject(
+        self,
+        wait_timeout_s: int = 120,
+        prompt_interval_s: int = 5,
+    ) -> dict[str, object]:
+        """
+        Wait up to `wait_timeout_s` for an incoming MT call (printing `"Waiting for call..."` every
+        `prompt_interval_s` seconds) and assert Call Screening rejects/disconnects it automatically.
+        """
+        baseline_calls = set(self._get_telecom_incoming_calls().keys())
+        baseline_rows = self._get_call_log_rows()
+        baseline_max_date = max((r["date"] for r in baseline_rows), default=0)
+
+        start = time.monotonic()
+        deadline = start + wait_timeout_s
+        next_prompt_at = start
+        last_keepalive = start
+        new_call_id: int | None = None
+        new_log_row: dict[str, int | str] | None = None
+        observed_number = ""
+
+        while time.monotonic() < deadline:
+            now = time.monotonic()
+            if now >= next_prompt_at:
+                elapsed = int(now - start)
+                msg = f"[{elapsed}s/{wait_timeout_s}s] Waiting for call from an unsaved number..."
+                print(msg, flush=True)
+                log.info(msg)
+                next_prompt_at = now + prompt_interval_s
+
+            if now - last_keepalive >= 45:
+                try:
+                    _ = self.driver.current_package
+                except Exception:
+                    pass
+                last_keepalive = now
+
+            telecom_calls = self._get_telecom_incoming_calls()
+            added_ids = sorted(set(telecom_calls.keys()) - baseline_calls)
+            if added_ids:
+                new_call_id = added_ids[-1]
+                break
+
+            call_state, inc_num = self._get_telephony_call_state()
+            if inc_num:
+                observed_number = inc_num
+            if call_state in (1, 2):
+                # Give Telecom a brief moment to register CallTC@<id>
+                time.sleep(0.5)
+                telecom_calls = self._get_telecom_incoming_calls()
+                added_ids = sorted(set(telecom_calls.keys()) - baseline_calls)
+                if added_ids:
+                    new_call_id = added_ids[-1]
+                break
+
+            fresh_rows = [
+                r for r in self._get_call_log_rows() if r["date"] > baseline_max_date and r["type"] in (1, 3, 5, 6)
+            ]
+            if fresh_rows:
+                new_log_row = fresh_rows[0]
+                break
+
+            time.sleep(1.0)
+
+        assert new_call_id is not None or new_log_row is not None, (
+            f"No incoming MT call received within {wait_timeout_s}s while waiting for call."
+        )
+        print("Incoming call detected! Verifying automatic rejection...", flush=True)
+
+        # Wait briefly for auto-rejection / disconnect to complete
+        settle_deadline = time.monotonic() + 15
+        call_block = ""
+        while time.monotonic() < settle_deadline:
+            call_state, inc_num = self._get_telephony_call_state()
+            if inc_num and not observed_number:
+                observed_number = inc_num
+            if new_call_id is not None:
+                call_block = self._get_telecom_incoming_calls().get(new_call_id, "")
+            fresh_rows = [
+                r for r in self._get_call_log_rows() if r["date"] > baseline_max_date and r["type"] in (1, 3, 5, 6)
+            ]
+            if fresh_rows and new_log_row is None:
+                new_log_row = fresh_rows[0]
+
+            disconnected_in_telecom = "SET_DISCONNECTED" in call_block
+            rejected_in_log = new_log_row is not None and new_log_row["type"] in (5, 6)
+            if call_state == 0 and (disconnected_in_telecom or rejected_in_log):
+                break
+            time.sleep(0.5)
+
+        final_state, _ = self._get_telephony_call_state()
+        assert final_state == 0, (
+            f"Incoming call was NOT automatically rejected (mCallState={final_state} still active/ringing)."
+        )
+
+        # Verify automatic rejection evidence in CallLog (type 5=REJECTED, 6=BLOCKED) or Telecom
+        log_rejected = new_log_row is not None and new_log_row["type"] in (5, 6)
+        telecom_rejected = False
+        disconnect_elapsed_s: float | None = None
+        if call_block:
+            t_start = self._parse_telecom_time_s(call_block, "CREATED") or self._parse_telecom_time_s(
+                call_block, "START_CONNECTION"
+            )
+            t_disc = self._parse_telecom_time_s(call_block, "SET_DISCONNECTED")
+            if t_start is not None and t_disc is not None:
+                disconnect_elapsed_s = round((t_disc - t_start) % 86400, 3)
+
+            has_reject_marker = (
+                "Code: (REJECTED)" in call_block
+                or "BLOCK_CHECK_FINISHED (blocked" in call_block
+                or "REQUEST_REJECT" in call_block
+                or ("Code: (LOCAL)" in call_block and "REQUEST_DISCONNECT (internal):ICA.dC" in call_block)
+            )
+            auto_short_disconnect = (
+                "SET_DISCONNECTED" in call_block
+                and disconnect_elapsed_s is not None
+                and disconnect_elapsed_s <= 5.0
+                and ("Code: (LOCAL)" in call_block or "Code: (REJECTED)" in call_block)
+            )
+            telecom_rejected = has_reject_marker or auto_short_disconnect
+
+        assert log_rejected or telecom_rejected, (
+            f"Incoming call ended but was NOT confirmed as auto-rejected: "
+            f"call_log={new_log_row!r}, disconnect_elapsed_s={disconnect_elapsed_s}, call_block={call_block!r}"
+        )
+
+        summary = {
+            "call_id": new_call_id,
+            "incoming_number": observed_number or (new_log_row["number"] if new_log_row else ""),
+            "call_log_row": new_log_row,
+            "disconnect_elapsed_s": disconnect_elapsed_s,
+            "auto_rejected": True,
+        }
+        log.info(f"Incoming call automatically rejected: {summary}")
+        print(f"Incoming call automatically rejected! Details: {summary}", flush=True)
+        return summary
+
     def _handle_call_screening_permission_prompt_if_shown(self) -> bool:
         """
         Handle the first-time `com.android.permissioncontroller` default-app role dialog when enabling

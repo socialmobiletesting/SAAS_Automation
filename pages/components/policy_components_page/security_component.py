@@ -873,6 +873,68 @@ class SecurityComponentMixin:
             "conditional_controls": conditional_controls_verified,
         }
 
+    def _configure_call_screening_allow_contacts_only(
+        self,
+        *,
+        name: str | None,
+        expand_fn,
+        switch_el,
+        switch_label: str,
+        restriction_el,
+        restriction_label: str,
+        rule_text: str,
+        screenshot_prefix: str,
+        save_context: str,
+    ) -> tuple[str, str]:
+        """Enable `switch_label`, select `rule_text` in `restriction_label`, click Update, and verify persistence."""
+        name = self._open_security_component(name)
+        expand_fn()
+        self.toggle_switch_on(switch_el, switch_label)
+
+        restriction_el.scroll_into_view_if_needed()
+        self.expect_visible(restriction_el, f"{restriction_label} field")
+
+        # If Update stays disabled when already on the target rule, briefly pick an alternate option first
+        if not self.update_button.is_enabled():
+            opts = self._get_dropdown_options(restriction_el, restriction_label)
+            alt = next((o for o in opts if o != rule_text), None)
+            if alt:
+                self._select_custom_dropdown_option(restriction_el, restriction_label, alt)
+
+        selected_rule = self._select_custom_dropdown_option(restriction_el, restriction_label, rule_text)
+        self.screenshot(f"{screenshot_prefix}_configured")
+        self._save_and_reopen_security_component(name, save_context, verify_safeguard=False)
+        expand_fn()
+
+        expect(switch_el.locator("[role='switch']")).to_have_attribute("aria-checked", "true", timeout=5000)
+        expect(restriction_el.locator("span[class*='_selectedLabel_']").first).to_have_text(
+            selected_rule, timeout=5000
+        )
+        self.screenshot(f"{screenshot_prefix}_persisted")
+        log.info("Configured and saved %s='%s' on '%s'.", restriction_label, selected_rule, name)
+        return name, selected_rule
+
+    def configure_incoming_call_allow_contacts_only(
+        self,
+        name: str | None = None,
+        rule_text: str = "Allow calls only from contacts",
+    ) -> tuple[str, str]:
+        """
+        TC-74 (Web): Open Security component `name`, enable `Screen Incoming Calls`, select
+        `'Allow calls only from contacts'` under `Incoming Call Restrictions`, Update, and verify.
+        """
+        return self._configure_call_screening_allow_contacts_only(
+            name=name,
+            expand_fn=self._expand_call_screening_incoming,
+            switch_el=self.call_screening_incoming_switch,
+            switch_label="Screen Incoming Calls",
+            restriction_el=self.call_screening_incoming_restriction,
+            restriction_label="Incoming Call Restrictions",
+            rule_text=rule_text,
+            screenshot_prefix="call_screening_incoming_allow_contacts",
+            save_context="Incoming Call Screening Contacts Only",
+        )
+
     def configure_outgoing_call_allow_contacts_only(
         self,
         name: str | None = None,
@@ -884,40 +946,17 @@ class SecurityComponentMixin:
         under `Outgoing Call Restrictions`, click Update, reopen, and verify persistence so user can
         manually verify automatic rejection of non-contact outgoing calls on the device.
         """
-        name = self._open_security_component(name)
-        self._expand_call_screening_outgoing()
-        self.toggle_switch_on(self.call_screening_outgoing_switch, "Screen Outgoing Calls")
-
-        self.call_screening_outgoing_restriction.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_outgoing_restriction, "Outgoing Call Restrictions field")
-
-        # If Update stays disabled when already on the target rule, briefly pick an alternate option first
-        if not self.update_button.is_enabled():
-            opts = self._get_dropdown_options(self.call_screening_outgoing_restriction, "Outgoing Call Restrictions")
-            alt = next((o for o in opts if o != rule_text), None)
-            if alt:
-                self._select_custom_dropdown_option(
-                    self.call_screening_outgoing_restriction, "Outgoing Call Restrictions", alt
-                )
-
-        selected_rule = self._select_custom_dropdown_option(
-            self.call_screening_outgoing_restriction, "Outgoing Call Restrictions", rule_text
+        return self._configure_call_screening_allow_contacts_only(
+            name=name,
+            expand_fn=self._expand_call_screening_outgoing,
+            switch_el=self.call_screening_outgoing_switch,
+            switch_label="Screen Outgoing Calls",
+            restriction_el=self.call_screening_outgoing_restriction,
+            restriction_label="Outgoing Call Restrictions",
+            rule_text=rule_text,
+            screenshot_prefix="call_screening_outgoing_allow_contacts",
+            save_context="Outgoing Call Screening Contacts Only",
         )
-        self.screenshot("call_screening_outgoing_allow_contacts_configured")
-        self._save_and_reopen_security_component(
-            name, "Outgoing Call Screening Contacts Only", verify_safeguard=False
-        )
-        self._expand_call_screening_outgoing()
-
-        expect(self.call_screening_outgoing_switch.locator("[role='switch']")).to_have_attribute(
-            "aria-checked", "true", timeout=5000
-        )
-        expect(self.call_screening_outgoing_restriction.locator("span[class*='_selectedLabel_']").first).to_have_text(
-            selected_rule, timeout=5000
-        )
-        self.screenshot("call_screening_outgoing_allow_contacts_persisted")
-        log.info("Configured and saved Outgoing Call Restrictions='%s' on '%s'.", selected_rule, name)
-        return name, selected_rule
 
     # def disable_usb_connection_settings(self) -> None:
     #     self.expect_visible(self.usb_connection_settings, "USB Connection Settings")

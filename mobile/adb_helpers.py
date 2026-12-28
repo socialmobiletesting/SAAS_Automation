@@ -95,8 +95,14 @@ class AdbClient:
 
     def run(self, *args: str) -> str:
         """Run `adb -s <device_id> <args>` and return its stripped stdout."""
-        result = subprocess.run(["adb", "-s", self.device_id, *args], capture_output=True, text=True)
-        return result.stdout.strip()
+        result = subprocess.run(
+            ["adb", "-s", self.device_id, *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        return (result.stdout or "").strip()
 
     def is_developer_options_enabled(self) -> bool:
         value = self.run("shell", "settings", "get", "global", "development_settings_enabled")
