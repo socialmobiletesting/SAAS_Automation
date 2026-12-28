@@ -17,7 +17,7 @@ from flows.web_flows import (
 )
 from pages.components.sidebar_menu import SidebarMenu
 from pages.policies_page import PoliciesPage
-from pages.policy_components_page import PolicyComponentsPage
+from pages.components.policy_components_page import PolicyComponentsPage
 
 
 

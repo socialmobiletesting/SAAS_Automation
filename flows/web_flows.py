@@ -10,7 +10,7 @@ test still reads top-to-bottom as a plain sequence of steps.
 from pages.dashboard_page import DashboardPage
 from pages.devices_page import DevicesPage
 from pages.management_page import ManagementPage
-from pages.policy_components_page import PolicyComponentsPage
+from pages.components.policy_components_page import PolicyComponentsPage
 from pages.policies_page import PoliciesPage
 from pages.components.sidebar_menu import SidebarMenu
 

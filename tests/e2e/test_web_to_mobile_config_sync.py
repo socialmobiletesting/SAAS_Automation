@@ -26,7 +26,7 @@ from flows.mobile_flows import assert_developer_options_and_usb_debugging_enable
 from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component, navigate_devices_dashboard_search_serial_number, open_policy_applications_for_edit
 from pages.components.sidebar_menu import SidebarMenu
 from pages.policies_page import PoliciesPage
-from pages.policy_components_page import PolicyComponentsPage
+from pages.components.policy_components_page import PolicyComponentsPage
 
 
 @allure.feature("Policy sync with DUT")
