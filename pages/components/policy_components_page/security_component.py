@@ -76,19 +76,22 @@ class SecurityComponentMixin:
 
         # Call and Message Screening (Security component) locators
         self.call_screening_section = page.locator(
-            "div[class*='_accordion_']:has-text('Call and Message Screening')"
+            "div[class*='_accordionItem_']:has(> div[class*='_header_']:has-text('Call and Message Screening'))"
         ).first
         self.call_screening_section_header = self.call_screening_section.locator(
             "> div[class*='_header_']"
         ).first
         self.call_screening_incoming_section = self.call_screening_section.locator(
-            "div[class*='_accordion_']:has-text('Screen Incoming Calls')"
+            "div[class*='_accordionItem_']:has(> div[class*='_header_']:has-text('Screen Incoming Calls'))"
+        ).first
+        self.call_screening_incoming_section_header = self.call_screening_incoming_section.locator(
+            "> div[class*='_header_']"
         ).first
         self.call_screening_incoming_switch = page.get_by_test_id("callScreening.incomingCalls.enabled")
         self.call_screening_incoming_voicemail = page.get_by_test_id("callScreening.incomingCalls.voiceMailRule")
         self.call_screening_incoming_restriction = page.get_by_test_id("callScreening.incomingCalls.restrictionType")
         self.call_screening_outgoing_section = self.call_screening_section.locator(
-            "div[class*='_accordion_']:has-text('Screen Outgoing Calls')"
+            "div[class*='_accordionItem_']:has(> div[class*='_header_']:has-text('Screen Outgoing Calls'))"
         ).first
         self.call_screening_outgoing_section_header = self.call_screening_outgoing_section.locator(
             "> div[class*='_header_']"
@@ -614,20 +617,13 @@ class SecurityComponentMixin:
     ) -> tuple[str, dict[str, object]]:
         """
         TC-71 (Web): Open target Security component (without deleting it), expand
-        `Call and Message Screening`, ensure `Screen Incoming Calls` is enabled, verify and
-        select every option under `Voicemail Settings Rules` and `Incoming Call Restrictions`
-        (plus conditional `Upload Incoming Call List*` controls for list-based restrictions),
-        save via Update, and verify persistence on reopen.
+        `Call and Message Screening` -> `Screen Incoming Calls`, ensure `Screen Incoming Calls`
+        is enabled, verify and select every option under `Voicemail Settings Rules` and
+        `Incoming Call Restrictions` (plus conditional `Upload Incoming Call List*` controls
+        for list-based restrictions), save via Update, and verify persistence on reopen.
         """
         name = self._open_security_component(name)
-        self.call_screening_section.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_section, "Call and Message Screening section")
-
-        if not self.call_screening_incoming_switch.is_visible():
-            self.click(self.call_screening_section_header, "Call and Message Screening header")
-
-        self.call_screening_incoming_switch.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_incoming_switch, "Screen Incoming Calls switch")
+        self._expand_call_screening_incoming()
         self.toggle_switch_on(self.call_screening_incoming_switch, "Screen Incoming Calls")
 
         self.expect_visible(self.call_screening_incoming_voicemail, "Voicemail Settings Rules field")
@@ -673,8 +669,8 @@ class SecurityComponentMixin:
 
         self.screenshot("call_screening_incoming_options_verified")
         self._save_and_reopen_security_component(name, "Call Screening Incoming Calls", verify_safeguard=False)
+        self._expand_call_screening_incoming()
 
-        self.call_screening_incoming_switch.scroll_into_view_if_needed()
         expect(self.call_screening_incoming_switch.locator("[role='switch']")).to_have_attribute(
             "aria-checked", "true", timeout=5000
         )
@@ -709,11 +705,7 @@ class SecurityComponentMixin:
         expected restriction rules are offered.
         """
         name = self._open_security_component(name)
-        self.call_screening_section.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_section, "Call and Message Screening section")
-
-        if not self.call_screening_incoming_switch.is_visible():
-            self.click(self.call_screening_section_header, "Call and Message Screening header")
+        self._expand_call_screening_incoming()
 
         if not self.call_screening_incoming_restriction.is_visible():
             self.toggle_switch_on(self.call_screening_incoming_switch, "Screen Incoming Calls")
@@ -758,14 +750,36 @@ class SecurityComponentMixin:
         log.info("Verified Incoming Call Restrictions popup options on '%s': %s", name, found_options)
         return name, found_options
 
-    def _expand_call_screening_incoming(self) -> None:
-        """Scroll to `Call and Message Screening`, expand it if collapsed, and reveal `Screen Incoming Calls`."""
+    def _expand_call_screening_subsection(self, sub_section, sub_header, sub_switch, label: str) -> None:
+        """Scroll to `Call and Message Screening`, expand it if collapsed, and expand `label` if collapsed."""
         self.call_screening_section.scroll_into_view_if_needed()
         self.expect_visible(self.call_screening_section, "Call and Message Screening section")
-        if not self.call_screening_incoming_switch.is_visible():
+        if not sub_section.is_visible():
             self.click(self.call_screening_section_header, "Call and Message Screening header")
-        self.call_screening_incoming_switch.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_incoming_switch, "Screen Incoming Calls switch")
+        sub_section.scroll_into_view_if_needed()
+        self.expect_visible(sub_section, f"{label} section")
+        if not sub_switch.is_visible():
+            self.click(sub_header, f"{label} header")
+        sub_switch.scroll_into_view_if_needed()
+        self.expect_visible(sub_switch, f"{label} switch")
+
+    def _expand_call_screening_incoming(self) -> None:
+        """Scroll to `Call and Message Screening` -> `Screen Incoming Calls`, expanding if collapsed."""
+        self._expand_call_screening_subsection(
+            self.call_screening_incoming_section,
+            self.call_screening_incoming_section_header,
+            self.call_screening_incoming_switch,
+            "Screen Incoming Calls",
+        )
+
+    def _expand_call_screening_outgoing(self) -> None:
+        """Scroll to `Call and Message Screening` -> `Screen Outgoing Calls`, expanding if collapsed."""
+        self._expand_call_screening_subsection(
+            self.call_screening_outgoing_section,
+            self.call_screening_outgoing_section_header,
+            self.call_screening_outgoing_switch,
+            "Screen Outgoing Calls",
+        )
 
     def verify_default_incoming_call_restriction(
         self,
@@ -804,18 +818,7 @@ class SecurityComponentMixin:
         plus conditional `Upload Outgoing Call List*` controls, and restore initial switch state.
         """
         name = self._open_security_component(name)
-        self.call_screening_section.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_section, "Call and Message Screening section")
-        if not self.call_screening_outgoing_section.is_visible():
-            self.click(self.call_screening_section_header, "Call and Message Screening header")
-
-        self.call_screening_outgoing_section.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_outgoing_section, "Screen Outgoing Calls section")
-        if not self.call_screening_outgoing_switch.is_visible():
-            self.click(self.call_screening_outgoing_section_header, "Screen Outgoing Calls header")
-
-        self.call_screening_outgoing_switch.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_outgoing_switch, "Screen Outgoing Calls switch")
+        self._expand_call_screening_outgoing()
         switch_role = self.call_screening_outgoing_switch.locator("[role='switch']")
         initial_enabled = switch_role.get_attribute("aria-checked") == "true"
 
@@ -882,18 +885,7 @@ class SecurityComponentMixin:
         manually verify automatic rejection of non-contact outgoing calls on the device.
         """
         name = self._open_security_component(name)
-        self.call_screening_section.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_section, "Call and Message Screening section")
-        if not self.call_screening_outgoing_section.is_visible():
-            self.click(self.call_screening_section_header, "Call and Message Screening header")
-
-        self.call_screening_outgoing_section.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_outgoing_section, "Screen Outgoing Calls section")
-        if not self.call_screening_outgoing_switch.is_visible():
-            self.click(self.call_screening_outgoing_section_header, "Screen Outgoing Calls header")
-
-        self.call_screening_outgoing_switch.scroll_into_view_if_needed()
-        self.expect_visible(self.call_screening_outgoing_switch, "Screen Outgoing Calls switch")
+        self._expand_call_screening_outgoing()
         self.toggle_switch_on(self.call_screening_outgoing_switch, "Screen Outgoing Calls")
 
         self.call_screening_outgoing_restriction.scroll_into_view_if_needed()
@@ -915,13 +907,7 @@ class SecurityComponentMixin:
         self._save_and_reopen_security_component(
             name, "Outgoing Call Screening Contacts Only", verify_safeguard=False
         )
-
-        self.call_screening_section.scroll_into_view_if_needed()
-        if not self.call_screening_outgoing_switch.is_visible():
-            if not self.call_screening_outgoing_section.is_visible():
-                self.click(self.call_screening_section_header, "Call and Message Screening header")
-            if not self.call_screening_outgoing_switch.is_visible():
-                self.click(self.call_screening_outgoing_section_header, "Screen Outgoing Calls header")
+        self._expand_call_screening_outgoing()
 
         expect(self.call_screening_outgoing_switch.locator("[role='switch']")).to_have_attribute(
             "aria-checked", "true", timeout=5000

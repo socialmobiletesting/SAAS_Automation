@@ -1244,6 +1244,75 @@ def test_kiosk_mode_policy_version_sync_and_applied_e2e(logged_in_page, request)
                 )
 
 
+@allure.feature("Call Screening")
+@allure.story("TC-71 E2E: Enable & verify Screen Incoming Calls options on Web, sync Policy Version, and verify Incoming Calls Setting accessible & working on device")
+@pytest.mark.e2e
+def test_call_screening_incoming_calls_tc71_e2e(logged_in_page, request) -> None:
+        """
+        E2E (TC 71):
+            1. Web: Login, open `SECURITY_COMPONENT_NAME` (e.g. `dev-sec`), enable `Screen Incoming Calls`,
+               verify all `Voicemail Settings Rules` and `Incoming Call Restrictions` options (including
+               conditional upload controls), save via Update, and verify persistence.
+            2. Web: Ensure the Security component is attached to `POLICY_NAME` (`dev` by default) and read
+               Web Policy Version.
+            3. Device: Poll `SCOUT Information` until device Policy Name & Version match Web.
+            4. Device: Launch Sonim SCOUT -> Utilities -> Call Screening, ensure `Incoming Calls` is enabled,
+               open `Incoming Calls` -> `Incoming Calls Setting` (verifying `Voicemail Settings` is also
+               present), and verify all rule options (`Allow calls only from contacts`, `Block call list`,
+               `Allow call list`) are visible, accessible, and selectable.
+        """
+        target_component = (
+                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+                or os.getenv("COMPONENT_NAME", "").strip()
+                or settings.test_data.security_component_name
+                or None
+        )
+        policy_name = os.getenv("POLICY_NAME", "").strip() or "dev"
+        sync_timeout_s = int(os.getenv("POLICY_SYNC_TIMEOUT_S", "180"))
+        poll_interval_s = int(os.getenv("POLICY_SYNC_POLL_INTERVAL_S", "10"))
+
+        with allure.step("1. Web: Verify and save Screen Incoming Calls options on Security component"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, web_details = components_page.verify_and_select_incoming_call_screening_options(
+                        name=target_component
+                )
+                allure.attach(
+                        f"Component: {comp_name}\nWeb Details: {web_details}",
+                        name="Web Call Screening TC-71 Details",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        with allure.step("2. Web: Ensure Security component is attached to Policy and read Policy Version"):
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                web_version = policies_page.ensure_security_component_attached(policy_name, comp_name)
+
+        with allure.step("3. Device: Wait for SCOUT Information Policy Name & Version to match Web"):
+                scout_page = request.getfixturevalue("scout_page")
+                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
+                        expected_policy_name=policy_name,
+                        expected_policy_version=web_version,
+                        timeout_s=sync_timeout_s,
+                        poll_interval_s=poll_interval_s,
+                )
+
+        with allure.step("4. Device: Verify Incoming Calls Setting and all rule options are accessible and selectable"):
+                tc71_result = scout_page.verify_call_screening_incoming_setting_accessible_tc71()
+                rules_result = scout_page.verify_and_select_all_incoming_call_rules_on_device()
+                allure.attach(
+                        f"TC-71 Result: {tc71_result}\nSelectable Rules Result: {rules_result}",
+                        name="Device Call Screening TC-71 Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E Call Screening (TC-71) PASSED: component={comp_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"web_options={web_details}, device_tc71={tc71_result}, device_rules={rules_result}"
+                )
+
+
 
 
 

@@ -237,6 +237,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Safe Guard (TC 32): Turn OFF Safe Guard on server component, verify Settings & NEXA Scout + restricted Calculator & Settings open without PIN on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_safeguard_activation_off_no_pin_e2e -q -s
 
+"E2E Call Screening (TC 71): Enable & verify Screen Incoming Calls options on Web (dev-sec), sync Policy Version, and verify Incoming Calls Setting & all rule options accessible on device"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_call_screening_incoming_calls_tc71_e2e -q -s
+
 
                             -----------Mobile (Device) tests----------
 

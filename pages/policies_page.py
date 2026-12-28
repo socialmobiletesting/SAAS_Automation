@@ -70,33 +70,66 @@ class PoliciesPage(BasePage):
         self.screenshot("policies")
         self.click(self.update_button, "Update button")
 
-    def attach_custom_kiosk_component(self, component_name: str) -> None:
-        """Select the Kiosk tab in Policy configuration, attach `component_name`, and save."""
+    def _attach_component_in_tab(
+        self,
+        tab_header,
+        dropdown_menu_header,
+        dropdown,
+        component_name: str,
+        tab_label: str,
+        screenshot_name: str,
+    ) -> None:
+        """Open `tab_label` tab in Policy configuration, attach `component_name` if needed, and save."""
         try:
-            self.tabs_header_kiosk.wait_for(state="visible", timeout=self.timeout)
+            tab_header.wait_for(state="visible", timeout=self.timeout)
         except PlaywrightTimeoutError as exc:
-            raise AssertionError("Kiosk tab is not available on Policy configuration.") from exc
-        self.click(self.tabs_header_kiosk, "Kiosk tabs header")
-        self.expect_visible(self.dropdown_menu_kiosk, "Kiosk dropdown header")
-        if component_name not in self.kiosk_component_dropdown.inner_text().strip():
-            self.click(self.kiosk_component_dropdown, "Select Kiosk Component dropdown")
+            raise AssertionError(f"{tab_label} tab is not available on Policy configuration.") from exc
+        self.click(tab_header, f"{tab_label} tabs header")
+        self.expect_visible(dropdown_menu_header, f"{tab_label} dropdown header")
+        if component_name not in dropdown.inner_text().strip():
+            self.click(dropdown, f"Select {tab_label} Component dropdown")
 
             component_option = self.page.locator(f"//span[normalize-space()='{component_name}']").last
             try:
                 component_option.wait_for(state="visible", timeout=5000)
             except PlaywrightTimeoutError as exc:
                 raise AssertionError(
-                    f"Kiosk component '{component_name}' not found in Policy Kiosk dropdown."
+                    f"{tab_label} component '{component_name}' not found in Policy {tab_label} dropdown."
                 ) from exc
-            self.click(component_option, f"'{component_name}' Kiosk option")
-        expect(self.kiosk_component_dropdown).to_contain_text(component_name, timeout=5000)
-        self.screenshot("policy_kiosk_attached")
+            self.click(component_option, f"'{component_name}' {tab_label} option")
+        expect(dropdown).to_contain_text(component_name, timeout=5000)
+        self.screenshot(screenshot_name)
         if self.update_button.is_enabled():
             self.click(self.update_button, "Update button")
             self.expect_visible(self.heading, "Policies heading after Update")
         else:
             self.menu.open_policies()
             self.expect_visible(self.heading, "Policies heading (no changes needed)")
+
+    def attach_custom_kiosk_component(self, component_name: str) -> None:
+        """Select the Kiosk tab in Policy configuration, attach `component_name`, and save."""
+        self._attach_component_in_tab(
+            self.tabs_header_kiosk,
+            self.dropdown_menu_kiosk,
+            self.kiosk_component_dropdown,
+            component_name,
+            "Kiosk",
+            "policy_kiosk_attached",
+        )
+
+    def ensure_security_component_attached(self, policy_name: str, component_name: str) -> str:
+        """Open `policy_name`, ensure `component_name` is attached on Security tab, save if changed, and return Web Policy Version."""
+        self.search_policy(policy_name)
+        self.open_policy_for_configuration(policy_name)
+        self._attach_component_in_tab(
+            self.tabs_header_security,
+            self.dropdown_menu_security,
+            self.security_component_dropdown,
+            component_name,
+            "Security",
+            "policy_security_attached",
+        )
+        return self.get_policy_version(policy_name)
 
     def refresh_policy_version(self, policy_name: str, kiosk_component_name: str | None = None) -> None:
         """Open `policy_name` in Policies, ensure `kiosk_component_name` (if given), and click Update to push new version."""
