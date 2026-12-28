@@ -184,19 +184,24 @@ def _sync_policy_and_exit_kiosk_e2e(
 
 
 @allure.feature("Kiosk Mode")
-@allure.story("TC-59 E2E: Enable Kiosk if OFF, set default Exit PIN on Web, sync Version on SCOUT Information, verify Kiosk applied, and exit with PIN on device")
+@allure.story("TC-59 E2E: Check/set default Exit PIN (1234) on Web, sync Version on SCOUT Information, verify Kiosk applied, and exit with 1234 on device")
 @pytest.mark.e2e
 def test_kiosk_exit_with_pin(logged_in_page, request) -> None:
         """
         E2E (TC 59):
-            1. Web: Open `KIOSK_COMPONENT_NAME` (e.g. `dev-kiosk-1`), enable Kiosk if OFF,
-               set `KIOSK_EXIT_PIN` (`1234`), save, and verify.
+            1. Web: Login, open `KIOSK_COMPONENT_NAME` (e.g. `dev-kiosk-1`), check current Exit PIN,
+               enable Kiosk if OFF, set default Exit PIN (`KIOSK_DEFAULT_PIN` / `KIOSK_EXIT_PIN`, default `'1234'`),
+               save, and verify persistence.
             2. Web: Update `POLICY_NAME` (`dev` by default) and read Web Policy Version (`th:nth-child(3)`).
             3. Device: Poll `SCOUT Information` every 10s (up to 3 min) until Policy Name & Version match Web.
             4. Device: Verify Kiosk mode is applied on the device.
-            5. Device: Exit Kiosk mode using `KIOSK_EXIT_PIN` (`1234`) and confirm Kiosk exited to main home screen.
+            5. Device: Exit Kiosk mode using default PIN (`1234`) and confirm Kiosk exited to main home screen.
         """
-        exit_pin = os.getenv("KIOSK_EXIT_PIN", settings.test_data.kiosk_exit_pin).strip() or "1234"
+        exit_pin = (
+                os.getenv("KIOSK_DEFAULT_PIN", "").strip()
+                or os.getenv("KIOSK_EXIT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
         component_name = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
         policy_name = (
                 os.getenv("POLICY_NAME", "").strip()
@@ -206,32 +211,36 @@ def test_kiosk_exit_with_pin(logged_in_page, request) -> None:
         sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
         poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
 
-        with allure.step("1-2. Web: Enable Kiosk if OFF, set Exit PIN, update Policy, and read Policy Version"):
+        with allure.step("1-2. Web: Check current Exit PIN, ensure Kiosk ON with default PIN (1234), and verify"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name = components_page.set_kiosk_exit_pin(
+                target_name, old_pin, saved_pin = components_page.set_default_kiosk_exit_pin(
                         pin=exit_pin,
                         name=component_name,
                         enable_kiosk_if_off=True,
                         whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
                         disable_schedule_if_on=True,
                 )
+                if old_pin == saved_pin:
+                        print(f"Web Kiosk Exit PIN on {target_name!r} was already default {saved_pin!r}.")
+                else:
+                        print(f"Web Kiosk Exit PIN on {target_name!r} updated to default: {old_pin!r} -> {saved_pin!r}")
 
         web_version, synced_name, synced_version, in_kiosk = _sync_policy_and_exit_kiosk_e2e(
                 logged_in_page,
                 request,
                 target_name=target_name,
                 policy_name=policy_name,
-                exit_pin=exit_pin,
+                exit_pin=saved_pin,
                 sync_timeout_s=sync_timeout_s,
                 poll_interval_s=poll_interval_s,
-                pin_label="KIOSK_EXIT_PIN",
+                pin_label="Default Exit PIN",
         )
         print(
-                f"E2E Kiosk Exit PIN PASSED: component={target_name!r}, policy={synced_name!r}, "
+                f"E2E Kiosk Default Exit PIN PASSED: component={target_name!r}, policy={synced_name!r}, "
                 f"web_version={web_version!r}, device_version={synced_version!r}, "
-                f"was_in_kiosk={in_kiosk}, exited_with_pin={exit_pin!r}"
+                f"was_in_kiosk={in_kiosk}, pin_change={old_pin!r}->{saved_pin!r}"
         )
 
 

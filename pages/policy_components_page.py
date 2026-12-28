@@ -535,6 +535,23 @@ class PolicyComponentsPage(BasePage):
         )
         return name
 
+    def set_default_kiosk_exit_pin(
+        self,
+        pin: str = "1234",
+        name: str | None = None,
+        enable_kiosk_if_off: bool = True,
+        whitelisted_apps: tuple[str, ...] | list[str] = (),
+        disable_schedule_if_on: bool = True,
+    ) -> tuple[str, str, str]:
+        """Check current Exit PIN, ensure Kiosk ON and default `pin` (1234) is set, saved, and verified."""
+        return self._save_kiosk_exit_pin(
+            name=name,
+            pin=pin,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
+        )
+
     def set_random_kiosk_exit_pin(
         self,
         name: str | None = None,

@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
 from appium.webdriver.common.appiumby import AppiumBy
-from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
+from selenium.common.exceptions import NoSuchElementException, StaleElementReferenceException, TimeoutException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from config import settings
@@ -520,14 +520,17 @@ class ScoutPage(MobileBasePage):
                 if attempt == 1 or attempt % 3 == 0:
                     self._try_trigger_scout_sync()
                     self.dismiss_alert_if_present()
-                    if self.get_current_scout_menu() != "support":
+                    if not self.is_element_present_fast(self.scout_support_tab, timeout_s=0.5):
+                        self.open_scout()
+                        self.navigate_to_scout_menu("support")
+                    elif self.get_current_scout_menu() != "support":
                         self.navigate_to_scout_menu("support")
 
                 self.dismiss_alert_if_present()
                 self.tap_with_scroll(self.scout_information, "SCOUT Information")
                 actual_name, actual_version = self._read_current_scout_information_fields()
-            except (StaleElementReferenceException, TimeoutException) as exc:
-                log.warning(f"Transient UI/alert interruption on sync check {attempt}: {exc}")
+            except (StaleElementReferenceException, NoSuchElementException, TimeoutException, AssertionError) as exc:
+                log.warning(f"Transient UI/alert/Kiosk interruption on sync check {attempt}: {exc}")
                 time.sleep(0.5)
                 self.dismiss_alert_if_present()
                 continue
