@@ -243,6 +243,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Call Screening (TC 72): Verify all 3 Incoming Call Restriction rules on Web (dev-sec), sync Policy Version, and select each rule on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_call_screening_incoming_rules_tc72_e2e -q -s
 
+"E2E Call Screening (TC 73): Verify default Incoming Call Restriction ('Allow calls only from contacts') on Web and on device"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_call_screening_default_incoming_rule_tc73_e2e -q -s
+
 
                             -----------Mobile (Device) tests----------
 

@@ -1394,6 +1394,51 @@ def test_call_screening_incoming_rules_tc72_e2e(logged_in_page, request) -> None
                 )
 
 
+@allure.feature("Call Screening")
+@allure.story("TC-73 E2E: Verify default Incoming Call Restriction is 'Allow calls only from contacts' on Web and on device")
+@pytest.mark.e2e
+def test_call_screening_default_incoming_rule_tc73_e2e(logged_in_page, request) -> None:
+        """
+        E2E (TC 73):
+            1. Web: Login, create a temporary Security component, expand `Call and Message Screening`,
+               turn ON `Screen Incoming Calls`, verify `Incoming Call Restrictions` defaults to
+               `'Allow calls only from contacts'`, and delete the temporary Security component.
+            2. Device: Connect Appium (`scout_page`), launch Sonim SCOUT -> Utilities -> Call Screening,
+               ensure `Incoming Calls` is enabled, open `Incoming Calls` -> `Incoming Calls Setting`,
+               verify all 3 rule options are present, and confirm `'Allow calls only from contacts'`
+               is selected by default (`checked=true`).
+        """
+        suffix = int(time.time())
+        security_component_name = f"Automation-CallScreening-Default-{suffix}"
+
+        with allure.step("1. Web: Create temporary Security component and verify default Incoming Call Restrictions"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                components_page = create_and_open_security_component(logged_in_page, security_component_name)
+                try:
+                        web_default_rule = components_page.verify_default_incoming_call_restriction()
+                finally:
+                        SidebarMenu(logged_in_page).open_policy_components()
+                        PolicyComponentsPage(logged_in_page).verify_loaded().delete_component(security_component_name)
+                allure.attach(
+                        f"Temporary Component: {security_component_name}\nDefault Web Rule: {web_default_rule}",
+                        name="Web Call Screening TC-73 Default Rule",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        with allure.step("2. Device: Verify 'Allow calls only from contacts' is selected by default in Call Screening"):
+                scout_page = request.getfixturevalue("scout_page")
+                device_result = scout_page.verify_call_screening_default_incoming_rule_tc73()
+                allure.attach(
+                        f"Device TC-73 Result: {device_result}",
+                        name="Device Call Screening TC-73 Default Rule",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E Call Screening (TC-73) PASSED: web_default={web_default_rule!r}, "
+                        f"device_default={device_result['default_rule']!r}, device_result={device_result}"
+                )
+
+
 
 
 
