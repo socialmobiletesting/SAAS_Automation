@@ -298,50 +298,92 @@ def test_kiosk_exit_with_random_pin(logged_in_page, request) -> None:
 
 
 @allure.feature("Kiosk Mode")
-@allure.story("Kiosk Mode follows and supports the device local language")
+@allure.story("TC-60 E2E: Ensure Kiosk with Settings app, switch device language via Settings -> System -> Languages, and verify Kiosk UI is localized")
+@pytest.mark.e2e
 def test_kiosk_device_language_localization(logged_in_page, request) -> None:
         """
-        E2E:
-            1. Check Kiosk component is ON on web (fail immediately if OFF).
-            2. Add configured `KIOSK_WHITELISTED_APPS` in the Kiosk component and save.
-            3. Connect Appium and verify Kiosk mode is active on the device.
-            4. Check device locale is non-English and Kiosk Exit PIN prompt is localized
-               to the phone's local language (fail if still in English).
+        E2E (TC 60):
+            1. Web: Open `KIOSK_COMPONENT_NAME` (e.g. `dev-kiosk-1`), enable Kiosk if OFF, ensure
+               `Settings` (and configured `KIOSK_WHITELISTED_APPS`) is whitelisted, and save.
+            2. Web: Update `POLICY_NAME` (`dev` by default) and read Web Policy Version.
+            3. Device: Wait for `SCOUT Information` Policy Name & Version match Web, then confirm Kiosk is active.
+            4. Device: From Kiosk, open `Settings` -> `System` -> `Language & region` (RelativeLayout 0) ->
+               `System Languages` (RelativeLayout 1) -> select 2nd language (non-English) -> OK -> return to Kiosk.
+            5. Device: Verify device locale is non-English and all Exit Kiosk `RelativeLayout` texts are localized.
         """
         component_name = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
-        whitelisted_apps = settings.test_data.kiosk_whitelisted_apps
+        policy_name = (
+                os.getenv("POLICY_NAME", "").strip()
+                or os.getenv("KIOSK_POLICY_NAME", "").strip()
+                or "dev"
+        )
+        pin = (
+                os.getenv("KIOSK_EXIT_PIN", "").strip()
+                or os.getenv("KIOSK_DEFAULT_PIN", settings.test_data.kiosk_default_pin).strip()
+                or "1234"
+        )
+        whitelisted_apps = list(settings.test_data.kiosk_whitelisted_apps)
+        if not any(app.strip().casefold() in {"settings", "com.android.settings"} for app in whitelisted_apps):
+                whitelisted_apps.append("Settings")
+        sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
+        poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
+        restore_english = os.getenv("KIOSK_RESTORE_ENGLISH", "").strip().lower() in {"1", "true", "yes"}
 
-        with allure.step("1-2. Verify Kiosk is ON and ensure whitelisted apps are configured on web"):
+        with allure.step("1-2. Web: Ensure Kiosk is ON with Settings whitelisted, update Policy, and read Version"):
                 navigate_to_feature_phone_devices(logged_in_page)
                 SidebarMenu(logged_in_page).open_policy_components()
                 components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
                 target_name = components_page.ensure_kiosk_whitelisted_apps(
                         whitelisted_apps=whitelisted_apps,
                         name=component_name,
+                        enable_kiosk_if_off=True,
+                        pin=pin,
                 )
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                policies_page.refresh_policy_version(
+                        policy_name=policy_name,
+                        kiosk_component_name=target_name,
+                )
+                policies_page.verify_kiosk_component_attached(policy_name, target_name)
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                web_version = policies_page.get_policy_version(policy_name)
                 allure.attach(
-                        f"Component: {target_name}\nWhitelisted Apps: {list(whitelisted_apps)}",
+                        f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n"
+                        f"Whitelisted Apps: {whitelisted_apps}",
                         name="Web Kiosk Component Config",
                         attachment_type=allure.attachment_type.TEXT,
                 )
 
-        with allure.step("3. Connect Appium to the target device and verify Kiosk is active"):
+        with allure.step("3. Device: Sync Policy Version on SCOUT Information and verify Kiosk is active"):
                 scout_page = request.getfixturevalue("scout_page")
-                assert scout_page.is_kiosk_applied(), (
-                        "Device is not in Kiosk mode; apply Kiosk mode on the device first."
+                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
+                        expected_policy_name=policy_name,
+                        expected_policy_version=web_version,
+                        timeout_s=sync_timeout_s,
+                        poll_interval_s=poll_interval_s,
                 )
+                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
 
-        with allure.step("4. Verify Kiosk UI matches the device local non-English language"):
-                device_locale = scout_page.adb.get_device_locale()
-                localized_hint = scout_page.verify_kiosk_localized_language()
+        with allure.step("4-5. Device: Change language via Kiosk -> Settings -> System -> Languages and verify localized Kiosk"):
+                try:
+                        device_locale, localized_details = scout_page.set_non_english_language_from_kiosk_and_verify()
+                finally:
+                        if restore_english:
+                                scout_page._select_system_language_from_kiosk(
+                                        scout_page.settings_first_language_xpath,
+                                        "English (restore)",
+                                )
                 allure.attach(
-                        f"Device Locale: {device_locale}\nLocalized Exit PIN Prompt: {localized_hint}",
+                        f"Device Locale: {device_locale}\nLocalized Exit Dialog: {localized_details}",
                         name="Device Kiosk Localization",
                         attachment_type=allure.attachment_type.TEXT,
                 )
                 print(
-                        f"Kiosk localization verified on '{target_name}': "
-                        f"device_locale={device_locale!r}, prompt={localized_hint!r}"
+                        f"E2E Kiosk Localization PASSED: component={target_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"was_in_kiosk={in_kiosk}, device_locale={device_locale!r}, details={localized_details!r}"
                 )
 
 

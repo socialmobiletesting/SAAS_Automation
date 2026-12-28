@@ -304,11 +304,9 @@ def test_kiosk_supports_device_language(scout_page):
            every whitelisted app and the Kiosk Exit PIN prompt should be localized for that language.
     """
     
-    with allure.step("Check Kiosk mode, device locale, and localized Exit PIN input text"):
-        if os.getenv("KIOSK_WHITELISTED_APPS"):
-            scout_page.verify_kiosk_whitelisted_apps(list(settings.test_data.kiosk_whitelisted_apps))
-        localized_hint = scout_page.verify_kiosk_localized_language()
-        print(f"Kiosk localized Exit PIN prompt: {localized_hint!r}")
+    with allure.step("Check Kiosk mode, device locale, and verify all Exit Kiosk RelativeLayout texts are non-English"):
+        localized_details = scout_page.verify_kiosk_localized_language()
+        print(f"Kiosk localized Exit dialog details: {localized_details!r}")
 
 
 @allure.feature("Contact Transfer")

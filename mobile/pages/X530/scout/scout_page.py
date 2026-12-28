@@ -123,6 +123,8 @@ class ScoutPage(MobileBasePage):
         self.scout_setup_kiosk_option = 'new UiSelector().text("Kiosk Mode")'
         self.kiosk_parent_layout = 'new UiSelector().resourceId("com.sonim.kiosk:id/parentLayout")'
         self.kiosk_exit_icon = 'new UiSelector().resourceId("com.sonim.kiosk:id/exitKioskModeIV")'
+        self.kiosk_exit_dialog_layout = 'new UiSelector().className("android.widget.RelativeLayout")'
+        self.kiosk_exit_dialog_texts_xpath = "//android.widget.RelativeLayout//*[@text]"
         self.kiosk_pin_input = 'new UiSelector().resourceId("com.sonim.kiosk:id/dialogExitPinET")'
         self.kiosk_pin_exit_button = 'new UiSelector().textMatches("(?i)exit")'
         self.kiosk_notification_icon = 'new UiSelector().resourceId("com.sonim.kiosk:id/notificationIV")'
@@ -133,6 +135,22 @@ class ScoutPage(MobileBasePage):
         self.kiosk_notification_text = (
             'new UiSelector().textMatches("(?is).*(no notifications?|clear all|notifications?).*")'
         )
+        self.kiosk_settings_app_tile = (
+            'new UiSelector().textMatches("(?is)(settings|config.*|param.*|einstell.*)")'
+        )
+        self.settings_package = 'new UiSelector().packageName("com.android.settings")'
+        self.settings_system_item = (
+            'new UiSelector().textMatches("(?is)(system|sistema|système)")'
+        )
+        self.settings_language_region_item = 'new UiSelector().className("android.widget.RelativeLayout").instance(0)'
+        self.settings_system_languages_item = 'new UiSelector().className("android.widget.RelativeLayout").instance(1)'
+        self.settings_second_language_xpath = (
+            '//android.widget.ListView[@resource-id="android:id/list"]/android.widget.LinearLayout[2]'
+        )
+        self.settings_first_language_xpath = (
+            '//android.widget.ListView[@resource-id="android:id/list"]/android.widget.LinearLayout[1]'
+        )
+        self.settings_language_ok_button = 'new UiSelector().clickable(true).textMatches("(?is)(ok|aceptar|apply)")'
         self.scout_setup_mdmhelper_option = 'new UiSelector().text("MDM Helper")'
         self.scout_utilities_contacttransfer_option = 'new UiSelector().text("Contact Transfer")'
         self.contact_transfer_package = 'new UiSelector().packageName("com.sonim.scout.contact")'
@@ -1474,33 +1492,95 @@ class ScoutPage(MobileBasePage):
         log.info("Exited Kiosk mode successfully and returned to main home screen.")
 
     def verify_kiosk_localized_language(self, english_pin_hint: str = "Enter exit PIN") -> str:
-        """Verify Kiosk is active, device locale is non-English, and Exit PIN text is localized."""
+        """Verify Kiosk is active, device locale is non-English, and all Exit Kiosk RelativeLayout texts are non-English."""
         assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
         locale = self.adb.get_device_locale()
         assert locale and not locale.lower().startswith("en"), (
             f"Device language is English ({locale!r}); set a non-English language on the device."
         )
-        assert self.is_element_present(self.kiosk_exit_icon), (
-            "Kiosk exit icon (com.sonim.kiosk:id/exitKioskModeIV) is not visible"
-        )
 
-        self.tap_uiautomator(self.kiosk_exit_icon, "Exit Kiosk Mode icon")
+        if not self.is_element_present_fast(self.kiosk_pin_input, timeout_s=0.3):
+            assert self.is_element_present_fast(self.kiosk_exit_icon, timeout_s=1.0), (
+                "Kiosk exit icon (com.sonim.kiosk:id/exitKioskModeIV) is not visible"
+            )
+            self.tap_uiautomator(self.kiosk_exit_icon, "Exit Kiosk Mode icon")
+
         try:
-            pin_text = self.wait_visible(
+            self.wait_visible(
                 AppiumBy.ANDROID_UIAUTOMATOR,
-                self.kiosk_pin_input,
-                "Kiosk Exit PIN input",
-            ).text
+                self.kiosk_exit_dialog_layout,
+                "Exit Kiosk Mode RelativeLayout",
+            )
+            text_elements = self.driver.find_elements(
+                AppiumBy.XPATH,
+                self.kiosk_exit_dialog_texts_xpath,
+            )
+            texts = [(el.text or "").strip() for el in text_elements if (el.text or "").strip()]
         finally:
             self.adb.press_key("back")
 
-        localized_hint = (pin_text or "").strip()
-        assert localized_hint, "Kiosk Exit PIN input text is empty"
-        assert localized_hint.casefold() != english_pin_hint.casefold(), (
-            f"Kiosk Exit PIN input is still in English ({localized_hint!r}) for locale {locale!r}"
+        assert texts, "No text details found inside //android.widget.RelativeLayout on Exit Kiosk Mode dialog"
+        english_texts = {
+            "exit kiosk mode",
+            "please enter pin to exit kiosk mode",
+            english_pin_hint.strip().casefold(),
+            "exit",
+            "cancel",
+        }
+        still_english = [text for text in texts if text.casefold() in english_texts]
+        assert not still_english, (
+            f"Kiosk Exit dialog still displays English text(s) {still_english!r} for locale {locale!r}; "
+            f"found={texts!r}"
         )
-        log.info(f"Kiosk Exit PIN input localized for locale '{locale}': {localized_hint!r}")
-        return localized_hint
+
+        localized_summary = " | ".join(texts)
+        log.info(f"Kiosk Exit dialog localized for locale '{locale}': {texts!r}")
+        return localized_summary
+
+    def _select_system_language_from_kiosk(self, language_xpath: str, label: str) -> str:
+        """Open Settings from Kiosk -> System -> Language & region -> System Languages -> select `language_xpath`, confirm OK, and return to Kiosk."""
+        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        self.adb.force_stop("com.android.settings")
+        settings_tile = self.find_with_scroll(self.kiosk_settings_app_tile, "Settings app on Kiosk")
+        settings_tile.click()
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.settings_package, "Android Settings")
+
+        self.tap_with_scroll(self.settings_system_item, "Settings -> System")
+        self.tap_uiautomator(self.settings_language_region_item, "System -> Language & region (RelativeLayout 0)")
+        self.tap_uiautomator(self.settings_system_languages_item, "Language & region -> System Languages (RelativeLayout 1)")
+        self.tap(AppiumBy.XPATH, language_xpath, f"System Languages option ({label})")
+
+        if self.is_element_present_fast(self.settings_language_ok_button, timeout_s=1.0):
+            self.tap_uiautomator(self.settings_language_ok_button, "Language confirmation OK")
+        time.sleep(1.0)
+        self.adb.press_key("home")
+        assert self.is_kiosk_applied(), "Device did not return to Kiosk mode after changing language"
+        return self.adb.get_device_locale()
+
+    def set_non_english_language_from_kiosk_and_verify(self) -> tuple[str, str]:
+        """
+        TC-60:
+            1. Confirm device is in Kiosk mode and `Settings` app is displayed on Kiosk.
+            2. If device is already non-English, reset to English first so Kiosk -> Settings -> System works cleanly.
+            3. Open Settings from Kiosk -> System -> Language & region -> System Languages ->
+               select 2nd language (non-English) -> confirm OK -> return to Kiosk.
+            4. Verify device locale is non-English and all Exit Kiosk `RelativeLayout` texts are non-English.
+        """
+        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        initial_locale = self.adb.get_device_locale()
+        if initial_locale and not initial_locale.lower().startswith("en"):
+            log.info(f"Device starts in non-English locale {initial_locale!r} — resetting to English first.")
+            self._select_system_language_from_kiosk(self.settings_first_language_xpath, "English")
+
+        assert self.is_kiosk_app_displayed("Settings"), (
+            "Settings app is not displayed on Kiosk homescreen; whitelist 'Settings' in Kiosk component."
+        )
+        new_locale = self._select_system_language_from_kiosk(
+            self.settings_second_language_xpath,
+            "2nd system language (non-English)",
+        )
+        localized_details = self.verify_kiosk_localized_language()
+        return new_locale, localized_details
         
 
     ############ -- MDM Helper methods -- #############
