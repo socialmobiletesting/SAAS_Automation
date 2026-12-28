@@ -1502,6 +1502,65 @@ def test_call_screening_incoming_allow_contacts_tc74_e2e(logged_in_page, request
                 )
 
 
+@allure.feature("Call Screening")
+@allure.story("TC-75 E2E: Verify Screen Outgoing Calls toggle & Outgoing Call Restrictions on Web, sync Policy Version, and verify Outgoing Calls toggle & rules on device")
+@pytest.mark.e2e
+def test_call_screening_outgoing_calls_tc75_e2e(logged_in_page, request) -> None:
+        """
+        E2E (TC 75):
+            1. Web: Login, open `SECURITY_COMPONENT_NAME` (e.g. `dev-sec`), expand
+               `Call and Message Screening` -> `Screen Outgoing Calls`, verify toggling
+               `Screen Outgoing Calls` OFF/ON hides/shows `Outgoing Call Restrictions` and verify all
+               restriction options (`Allow calls only from contacts`, `Block call list`, `Allow call list`,
+               plus conditional `Upload Outgoing Call List*`, `Select Files`, `Download sample template`)
+               are accessible, then restore the initial Web switch state.
+            2. Web: Ensure the Security component is attached to `POLICY_NAME` (`dev` by default) and read
+               Web Policy Version.
+            3. Device: Poll `SCOUT Information` until device Policy Name & Version match Web.
+            4. Device: Launch Sonim SCOUT -> Utilities -> Call Screening, enable `Outgoing Calls`
+               (handling first-time PermissionController role selection: 2nd radio option + `soft_right` 362),
+               open `Outgoing Calls` -> `Outgoing Calls Setting`, verify all rule options
+               (`Allow calls only to contacts`, `Block call list`, `Allow call list`) are available,
+               toggle `Outgoing Calls` OFF (`checked=false`), and restore initial state.
+        """
+        target_component, policy_name, sync_timeout_s, poll_interval_s = _get_security_component_and_policy_args()
+
+        with allure.step("1. Web: Verify Screen Outgoing Calls toggle and Outgoing Call Restrictions options"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, web_details = components_page.verify_outgoing_calls_toggle_and_options(
+                        name=target_component
+                )
+                allure.attach(
+                        f"Component: {comp_name}\nWeb Outgoing Calls Details: {web_details}",
+                        name="Web Call Screening TC-75 Details",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+
+        scout_page, web_version, synced_name, synced_version = _sync_security_policy_with_device(
+                logged_in_page,
+                request,
+                comp_name=comp_name,
+                policy_name=policy_name,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+        )
+
+        with allure.step("4. Device: Verify Outgoing Calls enable/disable and Outgoing Calls Setting options"):
+                device_result = scout_page.verify_call_screening_outgoing_calls_tc75()
+                allure.attach(
+                        f"Device TC-75 Result: {device_result}",
+                        name="Device Call Screening TC-75 Verification",
+                        attachment_type=allure.attachment_type.TEXT,
+                )
+                print(
+                        f"E2E Call Screening (TC-75) PASSED: component={comp_name!r}, policy={synced_name!r}, "
+                        f"web_version={web_version!r}, device_version={synced_version!r}, "
+                        f"web_details={web_details}, device_result={device_result}"
+                )
+
+
 
 
 

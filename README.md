@@ -249,6 +249,9 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Call Screening (TC 74): Set 'Allow calls only from contacts' on Web (dev-sec), sync Policy Version, verify on device, wait for MT call (5s message), and confirm automatic rejection"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:CALL_WAIT_TIMEOUT_S="120"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_call_screening_incoming_allow_contacts_tc74_e2e -q -s
 
+"E2E Call Screening (TC 75): Verify Screen Outgoing Calls toggle & Outgoing Call Restrictions on Web (dev-sec), sync Policy Version, and verify Outgoing Calls toggle & rules on device"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_call_screening_outgoing_calls_tc75_e2e -q -s
+
 
                             -----------Mobile (Device) tests----------
 

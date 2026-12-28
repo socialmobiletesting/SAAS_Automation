@@ -2882,7 +2882,8 @@ class ScoutPage(MobileBasePage):
         """
         Handle the first-time `com.android.permissioncontroller` default-app role dialog when enabling
         Outgoing Calls (`setting_sw` instance 1): select the second option (`RadioButton` instance 1)
-        and confirm without touching `dont_ask_again`, then return cleanly to Call Screening.
+        and confirm with Right Soft Key (`soft_right` / `362`) without touching `dont_ask_again`, then
+        return cleanly to Call Screening.
         """
         self.driver.implicitly_wait(1.0)
         try:
@@ -2908,6 +2909,19 @@ class ScoutPage(MobileBasePage):
         try:
             if self.is_element_present(self.permission_controller_confirm_btn):
                 self.tap_uiautomator(self.permission_controller_confirm_btn, "PermissionController confirm button")
+            else:
+                self.adb.press_key("soft_right")
+                time.sleep(0.8)
+                if (
+                    self.driver.current_package == "com.android.permissioncontroller"
+                    or self.is_element_present(self.permission_controller_radio_second)
+                ):
+                    size = self.driver.get_window_size()
+                    self.driver.execute_script(
+                        "mobile: clickGesture",
+                        {"x": int(size["width"] * 0.83), "y": int(size["height"] * 0.95)},
+                    )
+                    time.sleep(0.8)
         finally:
             self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
 
