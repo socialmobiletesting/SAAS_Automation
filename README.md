@@ -55,6 +55,25 @@ $env:MOBILE_PLATFORM_VERSION = (adb shell getprop ro.build.version.release).Trim
 
 
 
+====== One-Shot Kiosk Suites ======
+
+"All Kiosk Web tests in one shot (7 tests)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:KIOSK_START_TIME="11:15"; $env:KIOSK_END_TIME="11:17"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k kiosk -q -s
+
+"All Kiosk E2E tests in one shot (8 tests: Web -> Policy sync -> Device; TC-55 waits 45s for manual SMS/Email)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:KIOSK_RESTORE_ENGLISH="true"; $env:KIOSK_NOTIFICATION_WAIT_S="45"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k kiosk -q -s
+
+"Unattended Kiosk E2E tests in one shot (excludes TC-55 manual SMS wait & TC-56/57 schedule wait)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:KIOSK_RESTORE_ENGLISH="true"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k "kiosk and not show_none and not schedule" -q -s
+
+"All Kiosk Device-only tests in one shot (note: device-only tests do not push server changes, so Show Notifications ON vs Show None and Exit Kiosk tests require matching device state)"
+$env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; pytest tests/mobile/test_device_settings_validation.py -k kiosk -q -s
+
+"All 23 Kiosk tests (Web + E2E + Mobile) in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:KIOSK_RESTORE_ENGLISH="true"; $env:KIOSK_NOTIFICATION_WAIT_S="45"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest -k kiosk -q -s
+
+
+
 ====== web tests ======
 
 --- Policy & General Security (Web) ---

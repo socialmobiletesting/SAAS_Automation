@@ -363,6 +363,7 @@ def test_kiosk_device_language_localization(logged_in_page, request) -> None:
                         name=component_name,
                         enable_kiosk_if_off=True,
                         pin=pin,
+                        disable_schedule_if_on=True,
                 )
                 SidebarMenu(logged_in_page).open_policies()
                 policies_page = PoliciesPage(logged_in_page).verify_loaded()
@@ -544,6 +545,7 @@ def test_kiosk_notifications_e2e(logged_in_page, request) -> None:
                         enable_kiosk_if_off=True,
                         pin=pin,
                         whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
+                        disable_schedule_if_on=True,
                 )
                 SidebarMenu(logged_in_page).open_policies()
                 policies_page = PoliciesPage(logged_in_page).verify_loaded()
@@ -582,6 +584,7 @@ def test_kiosk_notifications_e2e(logged_in_page, request) -> None:
 
 @allure.feature("Kiosk Mode")
 @allure.story("Kiosk mode enabled and whitelisted applications displayed on device Homescreen")
+@pytest.mark.e2e
 def test_kiosk_whitelisted_apps_e2e(logged_in_page, request) -> None:
         """
         E2E:
@@ -619,6 +622,7 @@ def test_kiosk_whitelisted_apps_e2e(logged_in_page, request) -> None:
                         always_update=True,
                         enable_kiosk_if_off=True,
                         pin=pin,
+                        disable_schedule_if_on=True,
                 )
                 SidebarMenu(logged_in_page).open_policies()
                 policies_page = PoliciesPage(logged_in_page).verify_loaded()
@@ -1230,6 +1234,7 @@ def test_kiosk_mode_policy_version_sync_and_applied_e2e(logged_in_page, request)
                         whitelisted_apps=whitelisted_apps,
                         pin=pin,
                         touch_other_settings=False,
+                        disable_schedule_if_on=True,
                 )
 
                 web_version = None
@@ -1635,6 +1640,7 @@ def test_kiosk_show_none_notifications_after_exit_tc55_e2e(logged_in_page, reque
                         enable_kiosk_if_off=True,
                         pin=default_pin,
                         whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
+                        disable_schedule_if_on=True,
                 )
                 exit_pin = (
                         os.getenv("KIOSK_PIN", "").strip()

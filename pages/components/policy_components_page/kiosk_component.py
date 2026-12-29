@@ -37,11 +37,22 @@ class KioskComponentMixin:
             if not self._is_whitelisted_app_listed(app_name):
                 self._select_kiosk_app_from_dropdown(app_name)
 
+    def _disable_kiosk_schedule_if_on(self) -> bool:
+        """Disable Kiosk Schedule switch if visible and currently ON; return True if toggled OFF."""
+        if self.kiosk_schedule_switch.count() > 0:
+            switch_el = self.kiosk_schedule_switch.locator("[role='switch']")
+            if switch_el.is_visible() and switch_el.get_attribute("aria-checked") == "true":
+                self.click(switch_el, "Disable Kiosk Schedule switch")
+                expect(switch_el).to_have_attribute("aria-checked", "false", timeout=5000)
+                return True
+        return False
+
     def enable_kiosk_mode(
         self,
         whitelisted_apps: tuple[str, ...] | list[str] = ("Settings",),
         pin: str = "1234",
         touch_other_settings: bool = True,
+        disable_schedule_if_on: bool = False,
     ) -> None:
         """Ensure Kiosk Mode is ON with `pin`. Skips PIN/Update if already ON with matching PIN."""
         self.expect_visible(self.kiosk_enable_checkbox, "Enable Kiosk checkbox")
@@ -49,10 +60,12 @@ class KioskComponentMixin:
         if kiosk_was_off:
             self.check_if_unchecked(self.kiosk_enable_checkbox, "Enable Kiosk")
 
+        schedule_changed = self._disable_kiosk_schedule_if_on() if disable_schedule_if_on else False
+
         self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
         current_pin = self.kiosk_pin_input.input_value().strip()
-        needs_pin_update = kiosk_was_off or current_pin != pin
-        if needs_pin_update:
+        needs_pin_update = kiosk_was_off or current_pin != pin or schedule_changed
+        if kiosk_was_off or current_pin != pin:
             self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
         else:
             log.info(f"Kiosk Mode Exit PIN is already '{pin}' — OK, no change needed.")
@@ -187,6 +200,7 @@ class KioskComponentMixin:
         enable_kiosk_if_off: bool = False,
         pin: str = "1234",
         whitelisted_apps: tuple[str, ...] | list[str] = (),
+        disable_schedule_if_on: bool = False,
     ) -> tuple[str, bool]:
         """Open Kiosk component `name`, ensure Show Notifications is `target_enabled`, save if changed, and verify."""
         if enable_kiosk_if_off:
@@ -194,6 +208,9 @@ class KioskComponentMixin:
         else:
             name = self._open_and_assert_kiosk_enabled(name)
             kiosk_changed = False
+
+        if disable_schedule_if_on and self._disable_kiosk_schedule_if_on():
+            kiosk_changed = True
 
         self.expect_visible(self.kiosk_show_notifications_checkbox, "Show Notifications checkbox")
         was_enabled = self.kiosk_show_notifications_checkbox.locator("span[class*='_checked_']").count() > 0
@@ -244,6 +261,7 @@ class KioskComponentMixin:
         enable_kiosk_if_off: bool = False,
         pin: str = "1234",
         whitelisted_apps: tuple[str, ...] | list[str] = (),
+        disable_schedule_if_on: bool = False,
     ) -> str:
         """Open Kiosk component `name`, turn Show Notifications ON (and Kiosk ON if `enable_kiosk_if_off`), save if changed, and verify."""
         comp_name, _ = self._set_kiosk_show_notifications(
@@ -252,6 +270,7 @@ class KioskComponentMixin:
             enable_kiosk_if_off=enable_kiosk_if_off,
             pin=pin,
             whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
         )
         return comp_name
 
@@ -261,6 +280,7 @@ class KioskComponentMixin:
         enable_kiosk_if_off: bool = False,
         pin: str = "1234",
         whitelisted_apps: tuple[str, ...] | list[str] = (),
+        disable_schedule_if_on: bool = False,
     ) -> tuple[str, bool]:
         """
         TC-55 (Web): Open Kiosk component `name`, turn Show Notifications OFF ('Show None') if
@@ -273,6 +293,7 @@ class KioskComponentMixin:
             enable_kiosk_if_off=enable_kiosk_if_off,
             pin=pin,
             whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
         )
 
     def _step_time_segment(self, current: int, target: int, modulus: int) -> None:
@@ -385,11 +406,8 @@ class KioskComponentMixin:
         else:
             name = self._open_and_assert_kiosk_enabled(name)
 
-        if disable_schedule_if_on and self.kiosk_schedule_switch.count() > 0:
-            switch_el = self.kiosk_schedule_switch.locator("[role='switch']")
-            if switch_el.is_visible() and switch_el.get_attribute("aria-checked") == "true":
-                self.click(switch_el, "Disable Kiosk Schedule switch")
-                expect(switch_el).to_have_attribute("aria-checked", "false", timeout=5000)
+        if disable_schedule_if_on:
+            self._disable_kiosk_schedule_if_on()
 
         self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
         previous_pin = (self.kiosk_pin_input.input_value() or "").strip()
@@ -527,6 +545,7 @@ class KioskComponentMixin:
         always_update: bool = False,
         enable_kiosk_if_off: bool = False,
         pin: str = "1234",
+        disable_schedule_if_on: bool = False,
     ) -> str:
         """Ensure Kiosk is ON (enabling if `enable_kiosk_if_off=True`), add any missing `whitelisted_apps`, save, and verify."""
         apps = [app.strip() for app in whitelisted_apps if app.strip()]
@@ -537,6 +556,9 @@ class KioskComponentMixin:
         else:
             name = self._open_and_assert_kiosk_enabled(name)
             changed = False
+
+        if disable_schedule_if_on and self._disable_kiosk_schedule_if_on():
+            changed = True
 
         if not self.kiosk_select_apps_dropdown.is_visible():
             self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")
