@@ -6,6 +6,7 @@ of repeating `expect(...).to_be_visible(timeout=...)` boilerplate everywhere.
 """
 
 import allure
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Locator, Page, expect
 
 from config import settings
@@ -35,10 +36,18 @@ class BasePage:
     # -- actions ----------------------------------------------------------
     def click(self, locator: Locator, description: str) -> None:
         with allure.step(f"Click {description}"):
-            locator.scroll_into_view_if_needed()
-            expect(locator).to_be_visible(timeout=self.timeout)
-            locator.click()
-            log.info(f"Clicked: {description}")
+            for attempt in range(3):
+                try:
+                    locator.scroll_into_view_if_needed()
+                    expect(locator).to_be_visible(timeout=self.timeout)
+                    locator.click()
+                    log.info(f"Clicked: {description}")
+                    return
+                except PlaywrightError as exc:
+                    if "not attached to the DOM" in str(exc) and attempt < 2:
+                        self.page.wait_for_timeout(250)
+                        continue
+                    raise
 
     def fill(self, locator: Locator, value: str, description: str, *, redact: bool = False) -> None:
         shown = "***" if redact else value
