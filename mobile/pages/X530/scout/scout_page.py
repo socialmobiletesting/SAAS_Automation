@@ -176,17 +176,20 @@ class ScoutPage(MobileBasePage):
             "CSV": 'new UiSelector().textMatches("(?is).*csv.*")',
         }
         self.contact_transfer_bt_allow_button = (
-            'new UiSelector().clickable(true).textMatches("(?is)(allow|turn on|yes|ok|while using the app|only this time)")'
+            'new UiSelector().textMatches("(?is)^(allow|turn on|yes|ok|while using the app|only this time)$")'
+        )
+        self.contact_transfer_bt_enable_prompt = (
+            'new UiSelector().textMatches("(?is).*bluetooth will need to be enabled.*")'
         )
         self.contact_transfer_bt_screen = (
             'new UiSelector().packageName("com.sonim.scout.contact")'
-            '.textMatches("(?is).*(scanning|searching|scan|available|paired|devices|bluetooth).*")'
+            '.textMatches("(?is).*(browse nearby bt devices|scanning|searching|scan|available|paired|devices|bluetooth).*")'
         )
         self.contact_transfer_bt_scanning = (
-            'new UiSelector().packageName("com.sonim.scout.contact").textMatches("(?is).*(scanning|searching).*")'
+            'new UiSelector().packageName("com.sonim.scout.contact").textMatches("(?is).*(scanning|searching|discovering).*")'
         )
         self.contact_transfer_bt_scan_button = (
-            'new UiSelector().clickable(true).textMatches("(?is)(scan|scan for devices|search|refresh)")'
+            'new UiSelector().textMatches("(?is).*(browse nearby bt devices|scan|scan for devices|search|refresh).*")'
         )
         self.contact_transfer_storage_picker = (
             'new UiSelector().packageNameMatches("com\\\\.(google\\\\.)?android\\\\.documentsui")'
@@ -574,13 +577,10 @@ class ScoutPage(MobileBasePage):
 
     def verify_kiosk_mode_applied_after_sync(self, wait_timeout_s: int = 20) -> bool:
         """Press Home and confirm Kiosk mode (`com.sonim.kiosk:id/parentLayout`) is active."""
-        deadline = time.monotonic() + wait_timeout_s
-        while True:
-            if self.is_kiosk_applied():
-                return True
-            if time.monotonic() >= deadline:
-                raise AssertionError("Device is not in Kiosk mode after policy version sync")
-            time.sleep(2)
+        return self.assert_kiosk_active(
+            "Device is not in Kiosk mode after policy version sync",
+            wait_timeout_s=wait_timeout_s,
+        )
 
     def get_current_scout_menu(self) -> str:
         """Identify which Scout home tab (Setup, Utilities, or Support) is
@@ -643,6 +643,75 @@ class ScoutPage(MobileBasePage):
             f"Expected to land on '{target_page}' but found '{current_page}' after {max_presses} presses"
         )
 
+    def _open_scout_module(
+        self,
+        *,
+        menu_tab: str,
+        option_selector: str,
+        label: str,
+        package_selector: str,
+        packages_to_stop: tuple[str, ...],
+        availability_check=None,
+        ready_selectors: tuple[tuple[str, str], ...] = (),
+        retry_on_package_miss: bool = False,
+    ) -> None:
+        """Open a Scout app/utility module cleanly from Setup/Utilities and verify it loads."""
+        for pkg in packages_to_stop:
+            self.adb.force_stop(pkg)
+        self.open_scout()
+        self.navigate_to_scout_menu(menu_tab)
+        if availability_check is not None:
+            availability_check()
+        else:
+            assert self.find_with_scroll(option_selector, f"Scout {label} option not visible")
+
+        attempts = 2 if retry_on_package_miss else 1
+        for attempt in range(attempts):
+            self.tap_with_scroll(option_selector, label)
+            if not retry_on_package_miss or self.is_element_present(package_selector):
+                break
+            if attempt == 0 and self.is_element_present(option_selector):
+                log.info(f"{label} tap did not open app yet; retrying tap.")
+                continue
+
+        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, package_selector, f"{label} application")
+        for selector, desc in ready_selectors:
+            self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, selector, desc)
+
+    def verify_all_tabs_accessible(self) -> None:
+        """Launch Scout and verify Setup, Utilities, and Support tabs are accessible."""
+        self.open_scout()
+        self.navigate_to_scout_menu("setup")
+        self.navigate_to_scout_menu("utilities")
+        self.navigate_to_scout_menu("support")
+
+    def verify_all_tab_applications_listed(self) -> None:
+        """Launch Scout and verify all expected apps appear under Setup, Utilities, and Support tabs."""
+        self.open_scout()
+        self.navigate_to_scout_menu("setup")
+        self.scout_setup_safeguard_option_available()
+        self.scout_setup_appupdater_option_available()
+        self.scout_setup_kiosk_option_available()
+        self.scout_setup_mdmhelper_option_available()
+
+        self.navigate_to_scout_menu("utilities")
+        self.scout_utilities_contacttransfer_option_available()
+        self.scout_utilities_nexableconnect_option_available()
+        self.scout_utilities_callscreening_option_available()
+        self.scout_utilities_stealthmode_option_available()
+        self.scout_utilities_devicesettings_option_available()
+        self.scout_utilities_repeatnotifications_option_available()
+        self.scout_utilities_usbcconnect_option_available()
+
+        self.navigate_to_scout_menu("support")
+        self.scout_support_remotesupport_option_available()
+        self.scout_support_nexacare_option_available()
+        self.scout_support_warranty_registration_option_available()
+        self.scout_support_srlc_option_available()
+        self.scout_support_deviceinformation_option_available()
+        self.scout_support_scoutinformation_option_available()
+        self.scout_support_supportcontact_option_available()
+
     ############ -- SafeGuard methods -- #############
     def scout_setup_safeguard_option_available(self):
         assert self.find_with_scroll(self.scout_setup_safeguard_option, "Scout Safeguard option not visible")
@@ -650,21 +719,14 @@ class ScoutPage(MobileBasePage):
 
     def open_safeguard(self) -> None:
         """Open SafeGuard fresh from Scout -> Setup and wait for it to load."""
-        self.adb.force_stop("com.sonim.safeguard")
-        self.open_scout()
-        self.navigate_to_scout_menu("setup")
-        self.scout_setup_safeguard_option_available()
-        for attempt in range(2):
-            self.tap_with_scroll(self.scout_setup_safeguard_option, "SafeGuard")
-            if self.is_element_present(self.safeguard_package):
-                return
-            if attempt == 0 and self.is_element_present(self.scout_setup_safeguard_option):
-                log.info("SafeGuard tap did not open app yet; retrying tap.")
-                continue
-        self.wait_visible(
-            AppiumBy.ANDROID_UIAUTOMATOR,
-            self.safeguard_package,
-            "SafeGuard application",
+        self._open_scout_module(
+            menu_tab="setup",
+            option_selector=self.scout_setup_safeguard_option,
+            label="SafeGuard",
+            package_selector=self.safeguard_package,
+            packages_to_stop=("com.sonim.safeguard",),
+            availability_check=self.scout_setup_safeguard_option_available,
+            retry_on_package_miss=True,
         )
 
     def _verify_options_present(self, options: dict[str, str], label: str) -> list[str]:
@@ -1153,41 +1215,60 @@ class ScoutPage(MobileBasePage):
         self.adb.force_stop("com.android.settings")
         self.adb.run("shell", "am", "start", "-n", "com.android.settings/.Settings")
 
+    def _verify_settings_toggle_prompts_safeguard_pin(
+        self,
+        *,
+        feature_name: str,
+        nav_steps: list[tuple[str, str, bool]],
+        switch_selector: str,
+        switch_description: str,
+        action_description: str,
+        pin: str = "1234",
+        auto_activate: bool = False,
+        wait_selector: tuple[str, str] | None = None,
+    ) -> None:
+        """Verify SafeGuard `feature_name` is ON, navigate in Android Settings, toggle switch, and assert PIN."""
+        self.assert_safeguard_feature_enabled(feature_name, pin=pin, auto_activate=auto_activate)
+        self._open_android_settings()
+        for selector, desc, use_scroll in nav_steps:
+            if use_scroll:
+                self.tap_with_scroll(selector, desc)
+            else:
+                self.tap_uiautomator(selector, desc)
+        if wait_selector:
+            self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, wait_selector[0], wait_selector[1])
+        self.tap_uiautomator(switch_selector, switch_description)
+        self._assert_safeguard_pin_prompted(action_description)
+
     def verify_bluetooth_change_prompts_safeguard_pin(self) -> None:
         """Verify SafeGuard + Bluetooth Restriction ON, toggle Bluetooth, and assert PIN."""
-        self.assert_safeguard_feature_enabled("Bluetooth Restriction")
-        self._open_android_settings()
-        self.tap_with_scroll(
-            'new UiSelector().textMatches("(?i).*connected devices.*")',
-            "Connected devices",
+        self._verify_settings_toggle_prompts_safeguard_pin(
+            feature_name="Bluetooth Restriction",
+            nav_steps=[
+                ('new UiSelector().textMatches("(?i).*connected devices.*")', "Connected devices", True),
+                ('new UiSelector().textMatches("(?i).*connection preferences.*")', "Connection preferences", True),
+                ('new UiSelector().text("Bluetooth")', "Bluetooth", False),
+            ],
+            switch_selector=self.settings_bluetooth_switch_bar,
+            switch_description="Use Bluetooth switch",
+            action_description="trying to change Bluetooth status",
         )
-        self.tap_with_scroll(
-            'new UiSelector().textMatches("(?i).*connection preferences.*")',
-            "Connection preferences",
-        )
-        self.tap_uiautomator('new UiSelector().text("Bluetooth")', "Bluetooth")
-        self.tap_uiautomator(self.settings_bluetooth_switch_bar, "Use Bluetooth switch")
-        self._assert_safeguard_pin_prompted("trying to change Bluetooth status")
 
     def verify_wifi_change_prompts_safeguard_pin(self, pin: str = "1234") -> None:
         """Ensure SafeGuard Activation is ON, verify WiFi Restriction is ON, toggle Wi-Fi in Settings, and assert PIN."""
-        self.assert_safeguard_feature_enabled("WiFi Restriction", pin=pin, auto_activate=True)
-        self._open_android_settings()
-        self.tap_with_scroll(
-            'new UiSelector().textMatches("(?is).*network.*internet.*")',
-            "Network & internet",
+        self._verify_settings_toggle_prompts_safeguard_pin(
+            feature_name="WiFi Restriction",
+            nav_steps=[
+                ('new UiSelector().textMatches("(?is).*network.*internet.*")', "Network & internet", True),
+                ('new UiSelector().textMatches("(?is)^(internet|wi-?fi)$")', "Internet / Wi-Fi", False),
+            ],
+            wait_selector=('new UiSelector().textMatches("(?is)^(wi-?fi|use wi-?fi)$")', "Wi-Fi setting"),
+            switch_selector=self.settings_wifi_switch_widget,
+            switch_description="Wi-Fi switch",
+            action_description="trying to change Wi-Fi status",
+            pin=pin,
+            auto_activate=True,
         )
-        self.tap_uiautomator(
-            'new UiSelector().textMatches("(?is)^(internet|wi-?fi)$")',
-            "Internet / Wi-Fi",
-        )
-        self.wait_visible(
-            AppiumBy.ANDROID_UIAUTOMATOR,
-            'new UiSelector().textMatches("(?is)^(wi-?fi|use wi-?fi)$")',
-            "Wi-Fi setting",
-        )
-        self.tap_uiautomator(self.settings_wifi_switch_widget, "Wi-Fi switch")
-        self._assert_safeguard_pin_prompted("trying to change Wi-Fi status")
 
     def _open_my_notifications_from_home(self) -> None:
         """Navigate to Homescreen and open `My Notifications` via `soft_right` (362) or the `Notification` softkey."""
@@ -1241,6 +1322,57 @@ class ScoutPage(MobileBasePage):
             self.tap_with_scroll(option_selector, "USB transfer option")
 
         self._assert_safeguard_pin_prompted("accessing USB options from My Notifications")
+
+    def orchestrate_safeguard(
+        self,
+        action: str,
+        *,
+        pin: str = "1234",
+        feature_name: str | None = None,
+        app_name: str = "Settings",
+        package_name: str = "com.android.settings",
+        auto_activate: bool = False,
+        expected_apps: list[str] | None = None,
+        required_apps: list[str] | None = None,
+        apps: list[tuple[str, str]] | None = None,
+        sync_wait_s: int = 5,
+    ) -> object:
+        """Single Device SafeGuard orchestrator backing mobile & E2E tests."""
+        if action == "options_displayed":
+            self.open_safeguard()
+            return self.verify_safeguard_options_displayed()
+        if action == "assert_activated":
+            self.assert_safeguard_activated()
+            return True
+        if action == "feature_enabled":
+            assert feature_name, "feature_name is required for SafeGuard action='feature_enabled'."
+            self.open_safeguard()
+            self.assert_safeguard_feature_enabled(feature_name, pin=pin, auto_activate=auto_activate)
+            return True
+        if action == "application_restricted":
+            self.open_safeguard()
+            self.assert_safeguard_application_restricted(app_name, pin=pin)
+            return True
+        if action == "applications_listed":
+            return self.verify_safeguard_applications_listed(expected_apps, pin=pin)
+        if action == "launcher_apps_match":
+            return self.verify_launcher_apps_match_safeguard(pin=pin, required_apps=required_apps)
+        if action == "pin_timeout":
+            return self.verify_application_pin_timeout(app_name=app_name, package_name=package_name, pin=pin)
+        if action == "bluetooth_pin_prompt":
+            self.verify_bluetooth_change_prompts_safeguard_pin()
+            return True
+        if action == "wifi_pin_prompt":
+            self.verify_wifi_change_prompts_safeguard_pin(pin=pin)
+            return True
+        if action == "usb_pin_prompt":
+            self.verify_usb_option_prompts_safeguard_pin()
+            return True
+        if action == "no_pin_activation_off":
+            return self.verify_no_pin_prompt_when_activation_off(pin=pin)
+        if action == "apps_open_no_pin_after_web_disable":
+            return self.verify_apps_open_without_pin_after_web_disable(apps=apps, sync_wait_s=sync_wait_s)
+        raise ValueError(f"Unsupported Device SafeGuard orchestrate action: {action!r}")
 
     ############ -- AppUpdater methods -- #############
     def scout_setup_appupdater_option_available(self):
@@ -1305,6 +1437,26 @@ class ScoutPage(MobileBasePage):
         log.info(f"Device Kiosk mode applied: {in_kiosk}")
         return in_kiosk
 
+    def assert_kiosk_active(
+        self,
+        message: str = "Device is not in Kiosk mode",
+        *,
+        wait_timeout_s: int = 0,
+        expected: bool = True,
+    ) -> bool:
+        """Unified device Kiosk-state check shared across all Mobile and E2E Kiosk methods."""
+        if wait_timeout_s > 0:
+            deadline = time.monotonic() + wait_timeout_s
+            while True:
+                if self.is_kiosk_applied() is expected:
+                    return True
+                if time.monotonic() >= deadline:
+                    raise AssertionError(message)
+                time.sleep(2)
+        actual = self.is_kiosk_applied()
+        assert actual is expected, message
+        return actual
+
     _KIOSK_APP_ALIASES = {
         "com.sonim.scout": ("NEXA Scout", "NEXA SCOUT", "com.sonim.scout"),
         "nexa scout": ("NEXA Scout", "NEXA SCOUT", "com.sonim.scout"),
@@ -1337,7 +1489,7 @@ class ScoutPage(MobileBasePage):
 
     def verify_kiosk_whitelisted_apps(self, expected_apps: list[str], wait_timeout_s: int = 20) -> None:
         """Verify Kiosk mode is active and all `expected_apps` appear on the homescreen."""
-        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        self.assert_kiosk_active()
         deadline = time.monotonic() + wait_timeout_s
         while True:
             missing_apps = [app for app in expected_apps if not self.is_kiosk_app_displayed(app)]
@@ -1357,7 +1509,7 @@ class ScoutPage(MobileBasePage):
 
     def open_and_verify_kiosk_notifications(self, wait_timeout_s: int = 25) -> None:
         """Verify Kiosk mode is active, wait for notification icon, tap it, and confirm notifications open."""
-        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        self.assert_kiosk_active()
         deadline = time.monotonic() + wait_timeout_s
         while not self.is_kiosk_notification_icon_present():
             if time.monotonic() >= deadline:
@@ -1464,9 +1616,7 @@ class ScoutPage(MobileBasePage):
 
     def exit_kiosk_mode(self, pin: str = "1234") -> None:
         """Tap the Kiosk exit icon, enter `pin`, submit, and verify Kiosk mode exits to main home screen."""
-        if not self.is_kiosk_applied():
-            self.adb.press_key("home")
-        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        self.assert_kiosk_active()
         if self.is_element_present_fast(self.kiosk_pin_input, timeout_s=0.3):
             self.adb.press_key("back")
             time.sleep(0.3)
@@ -1491,7 +1641,7 @@ class ScoutPage(MobileBasePage):
         assert self._wait_for_kiosk_state(False, timeout_s=20), (
             "Device did not exit Kiosk mode after entering PIN"
         )
-        assert not self.is_kiosk_applied(), "Device is still in Kiosk mode after exit"
+        self.assert_kiosk_active("Device is still in Kiosk mode after exit", expected=False)
         assert self.is_main_home_screen_displayed(), (
             "Device exited Kiosk mode, but main home screen (com.sonim.launcher) is not displayed"
         )
@@ -1565,7 +1715,7 @@ class ScoutPage(MobileBasePage):
             4. Exit Kiosk mode with `pin`, open `My Notifications`, and verify newly received
                notification(s) are displayed after exiting Kiosk.
         """
-        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        self.assert_kiosk_active()
         if expected_apps:
             self.verify_kiosk_whitelisted_apps(expected_apps)
 
@@ -1615,7 +1765,7 @@ class ScoutPage(MobileBasePage):
             time.sleep(min(2.0, max(0.2, deadline - time.monotonic())))
 
         # Re-verify still in Kiosk and notification UI remained hidden throughout wait
-        assert self.is_kiosk_applied(), "Device exited Kiosk mode unexpectedly before PIN entry"
+        self.assert_kiosk_active("Device exited Kiosk mode unexpectedly before PIN entry")
         self._assert_kiosk_notification_option_absent()
 
         # Exit Kiosk mode with PIN and open My Notifications
@@ -1668,7 +1818,7 @@ class ScoutPage(MobileBasePage):
 
     def verify_kiosk_localized_language(self, english_pin_hint: str = "Enter exit PIN") -> str:
         """Verify Kiosk is active, device locale is non-English, and all Exit Kiosk RelativeLayout texts are non-English."""
-        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        self.assert_kiosk_active()
         locale = self.adb.get_device_locale()
         assert locale and not locale.lower().startswith("en"), (
             f"Device language is English ({locale!r}); set a non-English language on the device."
@@ -1692,7 +1842,7 @@ class ScoutPage(MobileBasePage):
             )
             texts = [(el.text or "").strip() for el in text_elements if (el.text or "").strip()]
         finally:
-            self.adb.press_key("back")
+            self._dismiss_kiosk_exit_dialog_if_open()
 
         assert texts, "No text details found inside //android.widget.RelativeLayout on Exit Kiosk Mode dialog"
         english_texts = {
@@ -1712,9 +1862,18 @@ class ScoutPage(MobileBasePage):
         log.info(f"Kiosk Exit dialog localized for locale '{locale}': {texts!r}")
         return localized_summary
 
+    def _dismiss_kiosk_exit_dialog_if_open(self) -> None:
+        """Close the Exit Kiosk PIN dialog if open (two `back` keys may be needed when IME holds focus)."""
+        for _ in range(3):
+            if not self.is_element_present_fast(self.kiosk_pin_input, timeout_s=0.3):
+                return
+            self.adb.press_key("back")
+            time.sleep(0.35)
+
     def _select_system_language_from_kiosk(self, language_xpath: str, label: str) -> str:
         """Open Settings from Kiosk -> System -> Language & region -> System Languages -> select `language_xpath`, confirm OK, and return to Kiosk."""
-        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        self.assert_kiosk_active()
+        self._dismiss_kiosk_exit_dialog_if_open()
         self.adb.force_stop("com.android.settings")
         settings_tile = self.find_with_scroll(self.kiosk_settings_app_tile, "Settings app on Kiosk")
         settings_tile.click()
@@ -1729,7 +1888,7 @@ class ScoutPage(MobileBasePage):
             self.tap_uiautomator(self.settings_language_ok_button, "Language confirmation OK")
         time.sleep(1.0)
         self.adb.press_key("home")
-        assert self.is_kiosk_applied(), "Device did not return to Kiosk mode after changing language"
+        self.assert_kiosk_active("Device did not return to Kiosk mode after changing language")
         return self.adb.get_device_locale()
 
     def set_non_english_language_from_kiosk_and_verify(self) -> tuple[str, str]:
@@ -1741,7 +1900,7 @@ class ScoutPage(MobileBasePage):
                select 2nd language (non-English) -> confirm OK -> return to Kiosk.
             4. Verify device locale is non-English and all Exit Kiosk `RelativeLayout` texts are non-English.
         """
-        assert self.is_kiosk_applied(), "Device is not in Kiosk mode"
+        self.assert_kiosk_active()
         initial_locale = self.adb.get_device_locale()
         if initial_locale and not initial_locale.lower().startswith("en"):
             log.info(f"Device starts in non-English locale {initial_locale!r} — resetting to English first.")
@@ -1756,6 +1915,68 @@ class ScoutPage(MobileBasePage):
         )
         localized_details = self.verify_kiosk_localized_language()
         return new_locale, localized_details
+
+    def orchestrate_kiosk(
+        self,
+        action: str,
+        *,
+        pin: str = "1234",
+        expected_apps: list[str] | None = None,
+        start_time: str | None = None,
+        end_time: str | None = None,
+        wait_timeout_s: int = 20,
+        prompt_interval_s: int = 5,
+        grace_s: int = 60,
+        restore_english: bool = True,
+        english_pin_hint: str = "Enter exit PIN",
+    ) -> object:
+        """Single Device Kiosk orchestrator shared across all Mobile & E2E Kiosk tests."""
+        if action == "check_applied":
+            return self.assert_kiosk_active(
+                "Device is not in Kiosk mode after policy version sync"
+                if wait_timeout_s > 0
+                else "Device is not in Kiosk mode",
+                wait_timeout_s=wait_timeout_s,
+            )
+        if action == "exit":
+            self.exit_kiosk_mode(pin=pin)
+            self.assert_kiosk_active("Device is still in Kiosk mode after entering PIN.", expected=False)
+            assert self.is_main_home_screen_displayed(), (
+                "Device did not return to the main home screen after exiting Kiosk mode."
+            )
+            return True
+        if action == "whitelisted_apps":
+            assert expected_apps, "expected_apps is required for Kiosk action='whitelisted_apps'."
+            self.verify_kiosk_whitelisted_apps(list(expected_apps), wait_timeout_s=wait_timeout_s)
+            return True
+        if action == "notifications":
+            self.open_and_verify_kiosk_notifications(wait_timeout_s=wait_timeout_s)
+            return True
+        if action == "show_none_notifications":
+            return self.verify_kiosk_show_none_notifications_after_exit(
+                pin=pin,
+                wait_timeout_s=wait_timeout_s,
+                prompt_interval_s=prompt_interval_s,
+                expected_apps=expected_apps,
+            )
+        if action == "schedule":
+            assert start_time and end_time, "start_time and end_time are required for Kiosk action='schedule'."
+            self.verify_kiosk_schedule(start_time, end_time, expected_apps=expected_apps, grace_s=grace_s)
+            return True
+        if action == "localized_language":
+            return self.verify_kiosk_localized_language(english_pin_hint=english_pin_hint)
+        if action == "set_non_english_and_verify":
+            try:
+                return self.set_non_english_language_from_kiosk_and_verify()
+            finally:
+                if restore_english:
+                    current_locale = self.adb.get_device_locale()
+                    if current_locale and not current_locale.lower().startswith("en"):
+                        self._select_system_language_from_kiosk(
+                            self.settings_first_language_xpath,
+                            "English (restore)",
+                        )
+        raise ValueError(f"Unsupported Device Kiosk orchestrate action: {action!r}")
         
 
     ############ -- MDM Helper methods -- #############
@@ -1770,23 +1991,35 @@ class ScoutPage(MobileBasePage):
 
 
 
-    def ensure_bluetooth_enabled_via_quick_toggle(self) -> dict[str, bool]:
-        """Verify Bluetooth in Quick toggle (`RelativeLayout.instance(4)` / `switch_widget.instance(2)`) and turn ON if OFF."""
+    def _open_quick_toggle_screen(self) -> None:
+        """Navigate to Homescreen Quick toggle screen."""
         self.adb.press_key("home")
         self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.launcher_package, "Homescreen")
 
-        self.driver.implicitly_wait(1.0)
-        try:
-            on_quick_toggle = self.is_element_present(self.quick_toggle_title)
-        finally:
-            self.driver.implicitly_wait(settings.mobile.implicit_wait_s)
-
-        if not on_quick_toggle:
+        if not self.is_element_present_fast(self.quick_toggle_title, timeout_s=1.0):
             if self.is_element_present(self.launcher_left_direction_icon):
                 self.tap_uiautomator(self.launcher_left_direction_icon, "Quick toggle shortcut")
             else:
                 self.adb.press_key("dpad_left")
         self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_title, "Quick toggle screen")
+
+    def _wait_quick_toggle_bluetooth_state(self, target_enabled: bool, timeout_s: float) -> bool:
+        """Poll Quick toggle switch UI and ADB `bluetooth_on` until both match `target_enabled`."""
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            try:
+                sw = self.driver.find_element(AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_bluetooth_switch)
+                ui_ok = (sw.get_attribute("checked") == "true") == target_enabled
+                if ui_ok and self.adb.is_bluetooth_enabled() == target_enabled:
+                    return True
+            except Exception:
+                pass
+            time.sleep(0.5)
+        return False
+
+    def ensure_bluetooth_enabled_via_quick_toggle(self, raise_on_failure: bool = True) -> dict[str, bool]:
+        """Verify Bluetooth in Quick toggle (`switch_widget.instance(2)` / `Bluetooth`) and turn ON if OFF."""
+        self._open_quick_toggle_screen()
         self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_bluetooth_label, "Quick toggle Bluetooth label")
         self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_bluetooth_row, "Quick toggle Bluetooth row")
 
@@ -1798,49 +2031,70 @@ class ScoutPage(MobileBasePage):
         was_enabled = ui_checked and sys_enabled
         log.info(f"Bluetooth initial status in Quick toggle: ui_checked={ui_checked}, sys_enabled={sys_enabled}")
 
+        enabled_now = was_enabled
         if not was_enabled:
             if not ui_checked:
                 sw.click()
             else:
-                self.tap_uiautomator(self.quick_toggle_bluetooth_row, "Quick toggle Bluetooth row")
+                self.tap_uiautomator(self.quick_toggle_bluetooth_label, "Quick toggle Bluetooth label")
 
-            deadline = time.monotonic() + 8.0
-            enabled_now = False
-            while time.monotonic() < deadline:
-                sw = self.wait_visible(
-                    AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_bluetooth_switch, "Quick toggle Bluetooth switch"
-                )
-                if sw.get_attribute("checked") == "true" and self.adb.is_bluetooth_enabled():
-                    enabled_now = True
-                    break
-                time.sleep(0.5)
-            assert enabled_now, "Failed to turn ON Bluetooth via Quick toggle switch (switch_widget instance 2)."
-            log.info("Bluetooth was OFF — turned ON via Quick toggle switch.")
+            enabled_now = self._wait_quick_toggle_bluetooth_state(True, 3.0)
+            if not enabled_now:
+                if self.is_element_present_fast(self.safeguard_pin_input):
+                    log.warning("SafeGuard PIN prompt blocked turning ON Bluetooth in Quick toggle.")
+                    self.adb.press_key("back")
+                else:
+                    log.info("Quick toggle switch click did not enable Bluetooth; trying Bluetooth label tap...")
+                    if self.is_element_present_fast(self.quick_toggle_bluetooth_label, timeout_s=1.0):
+                        self.tap_uiautomator(self.quick_toggle_bluetooth_label, "Quick toggle Bluetooth label")
+                        enabled_now = self._wait_quick_toggle_bluetooth_state(True, 3.0)
+
+            if raise_on_failure:
+                assert enabled_now, "Failed to turn ON Bluetooth via Quick toggle switch (switch_widget instance 2)."
+            if enabled_now:
+                log.info("Bluetooth was OFF — turned ON via Quick toggle switch.")
+            else:
+                log.warning("Could not turn ON Bluetooth via Quick toggle; continuing with current state.")
         else:
             log.info("Bluetooth is already ON in Quick toggle.")
 
         self.screenshot("quick_toggle_bluetooth_enabled")
-        return {"was_enabled": was_enabled, "enabled": True}
+        return {"was_enabled": was_enabled, "enabled": enabled_now}
+
+    def restore_bluetooth_state_via_quick_toggle(self, initial_was_enabled: bool) -> dict[str, bool]:
+        """Restore Bluetooth state in Quick toggle (turn ON if it was ON, OFF if it was OFF before the test)."""
+        current_enabled = self.adb.is_bluetooth_enabled()
+        if initial_was_enabled == current_enabled:
+            return {"restored": False, "enabled": current_enabled}
+
+        self._open_quick_toggle_screen()
+        sw = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR, self.quick_toggle_bluetooth_switch, "Quick toggle Bluetooth switch"
+        )
+        ui_checked = sw.get_attribute("checked") == "true"
+        if ui_checked != initial_was_enabled:
+            sw.click()
+            if not self._wait_quick_toggle_bluetooth_state(initial_was_enabled, 4.0):
+                self.tap_uiautomator(self.quick_toggle_bluetooth_row, "Quick toggle Bluetooth row")
+                self._wait_quick_toggle_bluetooth_state(initial_was_enabled, 4.0)
+        final_state = self.adb.is_bluetooth_enabled()
+        log.info(f"Bluetooth restored to initial state (target={initial_was_enabled}, actual={final_state}).")
+        return {"restored": True, "enabled": final_state}
 
     def open_contact_transfer(self) -> None:
         """Open Contact Transfer fresh from Scout -> Utilities and wait for it to load."""
-        self.adb.force_stop("com.android.documentsui")
-        self.adb.force_stop("com.google.android.documentsui")
-        self.adb.force_stop("com.sonim.scout.contact")
-        self.open_scout()
-        self.navigate_to_scout_menu("utilities")
-        self.scout_utilities_contacttransfer_option_available()
-        for attempt in range(2):
-            self.tap_with_scroll(self.scout_utilities_contacttransfer_option, "Contact Transfer")
-            if self.is_element_present(self.contact_transfer_package):
-                return
-            if attempt == 0 and self.is_element_present(self.scout_utilities_contacttransfer_option):
-                log.info("Contact Transfer tap did not open app yet; retrying tap.")
-                continue
-        self.wait_visible(
-            AppiumBy.ANDROID_UIAUTOMATOR,
-            self.contact_transfer_package,
-            "Contact Transfer app",
+        self._open_scout_module(
+            menu_tab="utilities",
+            option_selector=self.scout_utilities_contacttransfer_option,
+            label="Contact Transfer",
+            package_selector=self.contact_transfer_package,
+            packages_to_stop=(
+                "com.android.documentsui",
+                "com.google.android.documentsui",
+                "com.sonim.scout.contact",
+            ),
+            availability_check=self.scout_utilities_contacttransfer_option_available,
+            retry_on_package_miss=True,
         )
 
     def _find_contact_transfer_option(self, selector: str, name: str):
@@ -1978,8 +2232,11 @@ class ScoutPage(MobileBasePage):
         self,
         filename: str = "ECSDatabase (2).mdb",
     ) -> dict:
-        """Import MDB contacts (`ECSDatabase (2).mdb`), return Home, open Notifications (soft_right 362), and verify `'Completed contact import'`."""
+        """Import MDB contacts (`ECSDatabase (2).mdb`), verify Contacts saved, and check `My Notifications`."""
         result = self.import_contact_transfer_mdb_file(filename)
+        transferred_phones = self.adb.get_device_contacts()
+        assert transferred_phones, f"No contacts found on device after importing {filename!r}"
+        log.info(f"Verified {len(transferred_phones)} contact phone record(s) saved on device after {filename!r} import.")
         self._open_my_notifications_from_home()
         self.wait_visible(
             AppiumBy.ANDROID_UIAUTOMATOR,
@@ -2024,10 +2281,14 @@ class ScoutPage(MobileBasePage):
         self,
         filename: str = "ECSDatabase (2).mdb",
     ) -> dict:
-        """Import MDB contacts (`ECSDatabase (2).mdb`) and verify the post-transfer History/Summary screen elements."""
+        """Import MDB contacts (`ECSDatabase (2).mdb`), verify History/Summary screen, and confirm Contacts transferred."""
         result = self.import_contact_transfer_mdb_file(filename)
         self._assert_contact_transfer_summary_visible()
-        log.info("Contact Transfer History summary screen verified.")
+        transferred_phones = self.adb.get_device_contacts()
+        assert transferred_phones, f"No contacts found on device after importing {filename!r}"
+        log.info(
+            f"Contact Transfer History summary verified with {len(transferred_phones)} transferred contact phone record(s)."
+        )
         return result
 
     def access_contact_transfer_bluetooth_and_verify_scan(self, timeout_s: int = 20) -> None:
@@ -2042,11 +2303,21 @@ class ScoutPage(MobileBasePage):
         )
         bluetooth_el.click()
 
-        for _ in range(2):
-            if self.adb.is_bluetooth_enabled() and self.is_element_present(self.contact_transfer_bt_screen):
-                break
-            if self.is_element_present(self.contact_transfer_bt_allow_button):
+        for _ in range(5):
+            if self.is_element_present_fast(self.contact_transfer_bt_enable_prompt, timeout_s=0.5):
+                if self.is_element_present_fast(self.contact_transfer_bt_allow_button, timeout_s=0.5):
+                    self.tap_uiautomator(self.contact_transfer_bt_allow_button, "Bluetooth enable OK button")
+                if self.is_element_present_fast(self.contact_transfer_bt_enable_prompt, timeout_s=0.5):
+                    self.adb.press_key("soft_right")
+                time.sleep(0.8)
+                continue
+            if self.is_element_present_fast(self.contact_transfer_bt_allow_button, timeout_s=0.5):
                 self.tap_uiautomator(self.contact_transfer_bt_allow_button, "Allow Bluetooth / permission")
+                time.sleep(0.8)
+                continue
+            if self.adb.is_bluetooth_enabled() and self.is_element_present_fast(self.contact_transfer_bt_screen, timeout_s=0.5):
+                break
+            time.sleep(0.5)
 
         self.wait_visible(
             AppiumBy.ANDROID_UIAUTOMATOR,
@@ -2054,18 +2325,25 @@ class ScoutPage(MobileBasePage):
             "Contact Transfer Bluetooth scan screen",
         )
 
-        if not self.adb.is_bluetooth_discovering() and not self.is_element_present(self.contact_transfer_bt_scanning):
-            if self.is_element_present(self.contact_transfer_bt_scan_button):
-                self.tap_uiautomator(self.contact_transfer_bt_scan_button, "Bluetooth Scan button")
+        if not self.adb.is_bluetooth_discovering() and not self.is_element_present_fast(self.contact_transfer_bt_scanning, timeout_s=0.5):
+            if self.is_element_present_fast(self.contact_transfer_bt_scan_button, timeout_s=0.5):
+                self.tap_uiautomator(self.contact_transfer_bt_scan_button, "Browse nearby BT devices / Scan")
+                time.sleep(0.8)
+                if self.is_element_present_fast(self.contact_transfer_bt_allow_button, timeout_s=0.5):
+                    self.tap_uiautomator(self.contact_transfer_bt_allow_button, "Allow Bluetooth scan permission")
 
         deadline = time.monotonic() + timeout_s
         scanning_started = False
         while time.monotonic() < deadline:
-            if self.adb.is_bluetooth_discovering() or self.is_element_present(self.contact_transfer_bt_scanning):
+            if self.is_element_present_fast(self.contact_transfer_bt_enable_prompt, timeout_s=0.2):
+                self.adb.press_key("soft_right")
+                time.sleep(0.5)
+            if self.adb.is_bluetooth_discovering() or self.is_element_present_fast(self.contact_transfer_bt_scanning, timeout_s=0.3):
                 scanning_started = True
                 break
             time.sleep(0.5)
 
+        self.screenshot("contact_transfer_bt_scan")
         assert scanning_started, "Device did not start scanning for Bluetooth in Contact Transfer"
         log.info("Contact Transfer Bluetooth option accessed and Bluetooth scanning verified.")
 
@@ -2184,18 +2462,30 @@ class ScoutPage(MobileBasePage):
         number_column: str = "Contact Number",
     ) -> dict:
         """Select `filename` from Downloads via MDB, select all contacts, tap OK, and verify import."""
-        self.access_contact_transfer_file_storage("MDB", ".MDB")
-        self._select_contact_transfer_download_file(filename)
-        self._select_mdb_mapping(contacts_type, name_column, number_column)
+        return self.import_contact_transfer_file(
+            "MDB",
+            ".MDB",
+            filename,
+            contacts_type=contacts_type,
+            name_column=name_column,
+            number_column=number_column,
+        )
 
-        result = self._select_all_and_import_contacts()
-        log.info(f"Imported MDB file {filename!r} via Select All successfully.")
-        return result
-
-    def import_contact_transfer_file(self, option_name: str, extension: str, filename: str) -> dict:
+    def import_contact_transfer_file(
+        self,
+        option_name: str,
+        extension: str,
+        filename: str,
+        *,
+        contacts_type: str | None = None,
+        name_column: str | None = None,
+        number_column: str | None = None,
+    ) -> dict:
         """Select `filename` from Downloads via `option_name`, select all contacts, tap OK, and verify import."""
         self.access_contact_transfer_file_storage(option_name, extension)
         self._select_contact_transfer_download_file(filename)
+        if contacts_type and name_column and number_column:
+            self._select_mdb_mapping(contacts_type, name_column, number_column)
         result = self._select_all_and_import_contacts()
         log.info(f"Imported {option_name} file {filename!r} via Select All successfully.")
         return result
@@ -2527,9 +2817,234 @@ class ScoutPage(MobileBasePage):
         log.info(f"Verified TC-29 duplicate review/delete & CSV Contacts app: {result['contacts_app_verified']}")
         return result
 
+    def _cleanup_contact_transfer_and_go_home(self) -> None:
+        """Stop Contact Transfer / file picker / Scout apps and return cleanly to device Homescreen."""
+        for pkg in (
+            "com.android.documentsui",
+            "com.google.android.documentsui",
+            "com.sonim.scout.contact",
+            "com.sonim.scout",
+        ):
+            try:
+                self.adb.force_stop(pkg)
+            except Exception:
+                pass
+        self.adb.press_key("home")
+
+    def orchestrate_contact_transfer(
+        self,
+        action: str,
+        *,
+        file_or_path: str | None = None,
+        contacts_type: str = "Device Contacts",
+        name_column: str = "Contact Name",
+        number_column: str = "Contact Number",
+        timeout_s: int = 20,
+        sender_name: str = "",
+        clear_after: bool = True,
+    ) -> object:
+        """Single Device Contact Transfer orchestrator backing mobile & E2E tests."""
+        import_actions = {
+            "notifications",
+            "notification_icon_summary",
+            "history",
+            "bluetooth_import",
+            "bluetooth_duplicate_review",
+            "vcf_duplicate",
+            "vcf_verify",
+            "mdb_verify",
+            "mdb_import",
+            "csv_verify",
+            "csv_import",
+            "csv_duplicate_review_delete",
+            "csv_duplicate_review",
+            "mdb_duplicate_review",
+        }
+        bt_status: dict[str, bool] | None = None
+        should_clear_contacts = action in import_actions
+        if should_clear_contacts:
+            self.adb.clear_device_contacts()
+
+        try:
+            if action == "options_accessible":
+                bt_status = self.ensure_bluetooth_enabled_via_quick_toggle(raise_on_failure=False)
+                self.open_contact_transfer()
+                accessible = self.verify_contact_transfer_options_accessible()
+                return {"bluetooth": bt_status, "accessible_options": accessible}
+            if action == "notifications":
+                res = self.verify_contact_transfer_notifications()
+                assert self.adb.get_device_contacts(), "Expected transferred contacts on device after notification check."
+                return res
+            if action == "notification_icon_summary":
+                mdb_file = (
+                    file_or_path
+                    if file_or_path and file_or_path.lower().endswith(".mdb")
+                    else settings.test_data.contact_transfer_mdb_file
+                )
+                return self.verify_contact_transfer_notification_icon_and_summary(mdb_file)
+            if action == "history":
+                mdb_file = (
+                    file_or_path
+                    if file_or_path and file_or_path.lower().endswith(".mdb")
+                    else settings.test_data.contact_transfer_mdb_file
+                )
+                return self.verify_contact_transfer_history_screen(mdb_file)
+            if action == "bluetooth_scan":
+                bt_status = {"was_enabled": self.adb.is_bluetooth_enabled()}
+                self.access_contact_transfer_bluetooth_and_verify_scan(timeout_s=timeout_s)
+                return True
+            if action == "bluetooth_import":
+                bt_status = {"was_enabled": self.adb.is_bluetooth_enabled()}
+                res = self.import_contact_transfer_bluetooth_contacts(
+                    sender_name=sender_name,
+                    timeout_s=timeout_s,
+                )
+                assert self.adb.get_device_contacts(), "Expected Bluetooth contacts transferred onto device."
+                return res
+            if action == "bluetooth_duplicate_review":
+                bt_status = {"was_enabled": self.adb.is_bluetooth_enabled()}
+                res = self.review_and_delete_duplicate_contacts_bluetooth(
+                    sender_name=sender_name,
+                    timeout_s=timeout_s,
+                )
+                assert self.adb.get_device_contacts(), "Expected Bluetooth contacts transferred after duplicate delete."
+                return res
+            if action == "vcf_duplicate":
+                res = self.import_contact_transfer_vcf_file(
+                    file_or_path or settings.test_data.contact_transfer_vcf_file
+                )
+                assert self.adb.get_device_contacts(), "Expected VCF contacts transferred onto device."
+                return res
+            if action == "vcf_verify":
+                return self.verify_vcf_contacts_transferred_on_device(file_or_path or "mvgos_aman_1 (2) 5.vcf")
+            if action == "mdb_import":
+                res = self.import_contact_transfer_mdb_file(file_or_path or settings.test_data.contact_transfer_mdb_file)
+                assert self.adb.get_device_contacts(), "Expected MDB contacts transferred onto device."
+                return res
+            if action == "mdb_verify":
+                return self.verify_mdb_contacts_transferred_in_contacts_app(
+                    filename=file_or_path or settings.test_data.contact_transfer_mdb_file,
+                    contacts_type=contacts_type,
+                    name_column=name_column,
+                    number_column=number_column,
+                )
+            if action == "csv_import":
+                res = self.import_contact_transfer_csv_file(file_or_path or settings.test_data.contact_transfer_file)
+                assert self.adb.get_device_contacts(), "Expected CSV contacts transferred onto device."
+                return res
+            if action == "csv_verify":
+                return self.verify_csv_contacts_transferred_in_contacts_app(
+                    file_or_path or settings.test_data.contact_transfer_file
+                )
+            if action == "csv_duplicate_review":
+                res = self.review_and_delete_duplicate_contacts(
+                    "CSV", ".csv", file_or_path or settings.test_data.contact_transfer_file
+                )
+                assert self.adb.get_device_contacts(), "Expected CSV contacts transferred after duplicate delete."
+                return res
+            if action == "csv_duplicate_review_delete":
+                return self.verify_csv_duplicate_review_delete_in_contacts_app(
+                    file_or_path or settings.test_data.contact_transfer_file
+                )
+            if action == "mdb_duplicate_review":
+                res = self.review_and_delete_duplicate_contacts(
+                    "MDB",
+                    ".MDB",
+                    file_or_path or settings.test_data.contact_transfer_mdb_duplicate_file,
+                    contacts_type=contacts_type,
+                    name_column=name_column,
+                    number_column=number_column,
+                )
+                assert self.adb.get_device_contacts(), "Expected MDB contacts transferred after duplicate delete."
+                return res
+            raise ValueError(f"Unsupported Device Contact Transfer orchestrate action: {action!r}")
+        finally:
+            if bt_status is not None:
+                try:
+                    self.restore_bluetooth_state_via_quick_toggle(bool(bt_status.get("was_enabled")))
+                except Exception as exc:
+                    log.warning(f"Could not restore Bluetooth state after {action}: {exc}")
+            if should_clear_contacts and clear_after:
+                try:
+                    self.adb.clear_device_contacts()
+                except Exception as exc:
+                    log.warning(f"Could not clean device contacts after {action}: {exc}")
+            self._cleanup_contact_transfer_and_go_home()
+
     def import_contact_transfer_csv_file(self, filename: str = "template_prov_contact_transfer.csv") -> dict:
         """Select `filename` from Downloads via CSV, select all contacts, tap OK, and verify import."""
         return self.import_contact_transfer_file("CSV", ".csv", filename)
+
+    def _handle_duplicate_popup_review_and_delete(self) -> dict:
+        """Wait for Duplicate contacts popup (Delete/Review), tap Review -> Delete, and import rest."""
+        self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.contact_transfer_duplicate_title,
+            "Duplicate contacts popup",
+        )
+        assert self.is_element_present(self.contact_transfer_duplicate_delete_button), (
+            "Duplicate popup Delete button (android:id/button2) is not visible"
+        )
+        assert self.is_element_present(self.contact_transfer_duplicate_review_button), (
+            "Duplicate popup Review button (android:id/button1) is not visible"
+        )
+
+        self.tap_uiautomator(self.contact_transfer_duplicate_review_button, "Review duplicate contacts")
+        self.tap_uiautomator(self.contact_transfer_review_delete_button, "Delete duplicate contacts")
+        return self._select_all_and_import_contacts()
+
+    def _connect_bluetooth_sender_and_wait_contacts(
+        self,
+        *,
+        sender_name: str = "",
+        timeout_s: int = 30,
+    ) -> None:
+        """Access Bluetooth import, confirm scan, select paired sender, and wait for received contacts."""
+        self.access_contact_transfer_bluetooth_and_verify_scan(timeout_s=min(timeout_s, 20))
+        if sender_name:
+            self.tap_with_scroll(f'new UiSelector().text("{sender_name}")', f"Bluetooth sender {sender_name!r}")
+        else:
+            bt_dump = self.adb.run("shell", "dumpsys", "bluetooth_manager")
+            paired_section = re.search(r"Bonded devices:\s*(.+?)(?:\n\s*\n|\nScanMode:)", bt_dump, flags=re.S)
+            assert paired_section and paired_section.group(1).strip(), (
+                "No bonded/paired Bluetooth sender device found on device and BT_SENDER_DEVICE is unset."
+            )
+            device_rows = self.driver.find_elements(
+                AppiumBy.ANDROID_UIAUTOMATOR,
+                'new UiSelector().packageName("com.sonim.scout.contact").clickable(true).className("android.widget.LinearLayout")',
+            )
+            assert device_rows, "No clickable paired Bluetooth device row displayed in Contact Transfer."
+            device_rows[0].click()
+
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if (
+                self.is_element_present_fast(self.contact_transfer_select_all_check)
+                or self.is_element_present_fast(self.contact_transfer_duplicate_title)
+            ):
+                return
+            time.sleep(0.5)
+        raise AssertionError("Timed out waiting for incoming Bluetooth contacts list or Duplicate prompt.")
+
+    def import_contact_transfer_bluetooth_contacts(
+        self,
+        *,
+        sender_name: str = "",
+        timeout_s: int = 30,
+    ) -> dict:
+        """Select paired Bluetooth sender, enable Select All, tap OK, and import contacts."""
+        self._connect_bluetooth_sender_and_wait_contacts(sender_name=sender_name, timeout_s=timeout_s)
+        return self._select_all_and_import_contacts()
+
+    def review_and_delete_duplicate_contacts_bluetooth(
+        self,
+        *,
+        sender_name: str = "",
+        timeout_s: int = 30,
+    ) -> dict:
+        """Initiate Bluetooth contact transfer, select Review -> Delete on duplicate popup, and import remaining."""
+        self._connect_bluetooth_sender_and_wait_contacts(sender_name=sender_name, timeout_s=timeout_s)
+        return self._handle_duplicate_popup_review_and_delete()
 
     def review_and_delete_duplicate_contacts(
         self,
@@ -2547,22 +3062,7 @@ class ScoutPage(MobileBasePage):
         if contacts_type and name_column and number_column:
             self._select_mdb_mapping(contacts_type, name_column, number_column)
 
-        self.wait_visible(
-            AppiumBy.ANDROID_UIAUTOMATOR,
-            self.contact_transfer_duplicate_title,
-            "Duplicate contacts popup",
-        )
-        assert self.is_element_present(self.contact_transfer_duplicate_delete_button), (
-            "Duplicate popup Delete button (android:id/button2) is not visible"
-        )
-        assert self.is_element_present(self.contact_transfer_duplicate_review_button), (
-            "Duplicate popup Review button (android:id/button1) is not visible"
-        )
-
-        self.tap_uiautomator(self.contact_transfer_duplicate_review_button, "Review duplicate contacts")
-        self.tap_uiautomator(self.contact_transfer_review_delete_button, "Delete duplicate contacts")
-
-        result = self._select_all_and_import_contacts()
+        result = self._handle_duplicate_popup_review_and_delete()
         log.info(f"Reviewed and deleted duplicate contacts for {filename!r}, and imported remaining contacts.")
         return result
 
@@ -2579,14 +3079,14 @@ class ScoutPage(MobileBasePage):
 
     def open_call_screening(self) -> None:
         """Open Call Screening fresh from Scout -> Utilities and wait for it to load."""
-        self.adb.force_stop("com.sonim.scout.callscreening")
-        self.open_scout()
-        self.navigate_to_scout_menu("utilities")
-        self.scout_utilities_callscreening_option_available()
-        self.tap_with_scroll(self.scout_utilities_callscreening_option, "Call Screening")
-        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_package, "Call Screening application")
-        self.wait_visible(
-            AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_incoming_calls_item, "Incoming Calls option"
+        self._open_scout_module(
+            menu_tab="utilities",
+            option_selector=self.scout_utilities_callscreening_option,
+            label="Call Screening",
+            package_selector=self.call_screening_package,
+            packages_to_stop=("com.sonim.scout.callscreening",),
+            availability_check=self.scout_utilities_callscreening_option_available,
+            ready_selectors=((self.call_screening_incoming_calls_item, "Incoming Calls option"),),
         )
 
     def _focus_and_activate_call_screening_target(
@@ -2722,6 +3222,39 @@ class ScoutPage(MobileBasePage):
             AppiumBy.ANDROID_UIAUTOMATOR, self.call_screening_incoming_calls_item, "Call Screening main screen"
         )
 
+    def _open_read_incoming_rules_and_return(self, screenshot_name: str) -> tuple[bool, dict[str, dict[str, object]]]:
+        """Open Incoming Calls Setting rule dialog, read all rule states, screenshot, and return cleanly."""
+        was_enabled, first_item = self._open_incoming_calls_setting_menu()
+        first_item.click()
+        rules = self._read_incoming_rule_dialog()
+        self.screenshot(screenshot_name)
+        self._return_from_incoming_rule_dialog()
+        return was_enabled, rules
+
+    def _select_incoming_rule_and_verify(
+        self,
+        label: str,
+        description: str,
+        screenshot_name: str | None = None,
+    ) -> dict[str, dict[str, object]]:
+        """Select rule `label` inside the rule dialog, reopen submenu, and assert `checked=True`."""
+        selector = self.call_screening_incoming_rule_options[label]
+        opt = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, selector, description)
+        opt.click()
+        submenu_row = self.wait_visible(
+            AppiumBy.ANDROID_UIAUTOMATOR,
+            self.call_screening_incoming_setting_row,
+            f"Incoming Calls Setting submenu after selecting {label!r}",
+        )
+        submenu_row.click()
+        reopened_state = self._read_incoming_rule_dialog()
+        assert reopened_state[label]["checked"], (
+            f"Expected rule {label!r} to be checked after selection, got {reopened_state}"
+        )
+        if screenshot_name:
+            self.screenshot(screenshot_name)
+        return reopened_state
+
     def verify_call_screening_incoming_setting_accessible_tc71(self) -> dict[str, object]:
         """
         TC-71 (Device): Launch Scout -> Utilities -> Call Screening, ensure Incoming Calls
@@ -2730,12 +3263,9 @@ class ScoutPage(MobileBasePage):
         `Block call list`, `Allow call list`) are visible and accessible without entering
         `Voicemail Settings`, and navigate back cleanly.
         """
-        was_enabled, first_item = self._open_incoming_calls_setting_menu()
-        first_item.click()
-        verified_rules = self._read_incoming_rule_dialog()
-        self.screenshot("call_screening_incoming_rules_tc71_device")
-        self._return_from_incoming_rule_dialog()
-
+        was_enabled, verified_rules = self._open_read_incoming_rules_and_return(
+            "call_screening_incoming_rules_tc71_device"
+        )
         return {
             "incoming_calls_was_enabled": was_enabled,
             "incoming_calls_enabled": True,
@@ -2767,23 +3297,13 @@ class ScoutPage(MobileBasePage):
         ordered_rules = [r for r in self.call_screening_incoming_rule_options if r != end_rule] + [end_rule]
         selected_sequence: list[str] = []
 
-        for label in ordered_rules:
-            selector = self.call_screening_incoming_rule_options[label]
-            opt = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, selector, f"Select rule '{label}'")
-            opt.click()
-            # Selecting a radio button closes the dialog back to the Incoming Calls Setting submenu
-            submenu_row = self.wait_visible(
-                AppiumBy.ANDROID_UIAUTOMATOR,
-                self.call_screening_incoming_setting_row,
-                f"Incoming Calls Setting submenu after selecting '{label}'",
-            )
-            submenu_row.click()
-            reopened_state = self._read_incoming_rule_dialog()
-            assert reopened_state[label]["checked"], (
-                f"Expected rule {label!r} to be checked after selection, got {reopened_state}"
+        for idx, label in enumerate(ordered_rules, start=1):
+            self._select_incoming_rule_and_verify(
+                label,
+                f"Select rule '{label}'",
+                screenshot_name=f"call_screening_rule_selected_{idx}",
             )
             selected_sequence.append(label)
-            self.screenshot(f"call_screening_rule_selected_{len(selected_sequence)}")
 
         self._return_from_incoming_rule_dialog()
 
@@ -2808,23 +3328,11 @@ class ScoutPage(MobileBasePage):
         was_enabled, first_item = self._open_incoming_calls_setting_menu()
         first_item.click()
         self._read_incoming_rule_dialog()
-
-        rule1_selector = self.call_screening_incoming_rule_options["Allow calls only from contacts"]
-        rb_rule1 = self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, rule1_selector, "Rule 1 (Allow calls only from contacts)")
-        rb_rule1.click()
-        # Selecting a radio button closes the dialog back to the Incoming Calls Setting submenu
-        submenu_row = self.wait_visible(
-            AppiumBy.ANDROID_UIAUTOMATOR,
-            self.call_screening_incoming_setting_row,
-            "Incoming Calls Setting submenu after selecting rb_rule1",
+        self._select_incoming_rule_and_verify(
+            "Allow calls only from contacts",
+            "Rule 1 (Allow calls only from contacts)",
+            screenshot_name="call_screening_rb_rule1_tc74_device",
         )
-        submenu_row.click()
-        reopened_state = self._read_incoming_rule_dialog()
-        assert reopened_state["Allow calls only from contacts"]["checked"], (
-            f"Expected rb_rule1 ('Allow calls only from contacts') to be checked, got {reopened_state}"
-        )
-
-        self.screenshot("call_screening_rb_rule1_tc74_device")
         self._return_from_incoming_rule_dialog()
         self.adb.press_key("home")
         time.sleep(0.8)
@@ -2847,13 +3355,8 @@ class ScoutPage(MobileBasePage):
         (`title_list` instance 0), verify all rule options are available, assert
         `'Allow calls only from contacts'` is selected by default (`checked=true`), and return cleanly.
         """
-        was_enabled, first_item = self._open_incoming_calls_setting_menu()
-        first_item.click()
-        rules = self._read_incoming_rule_dialog()
-        self.screenshot("call_screening_default_rule_tc73_device")
+        was_enabled, rules = self._open_read_incoming_rules_and_return("call_screening_default_rule_tc73_device")
         selected = [label for label, info in rules.items() if info["checked"]]
-        self._return_from_incoming_rule_dialog()
-
         assert selected == [expected_default], (
             f"Expected default Incoming Call rule to be [{expected_default!r}], got {selected} (details={rules})"
         )
@@ -3180,6 +3683,33 @@ class ScoutPage(MobileBasePage):
             "rules": rules,
         }
 
+    def orchestrate_call_screening(
+        self,
+        action: str,
+        *,
+        final_rule: str | None = None,
+        expected_default: str = "Allow calls only from contacts",
+        wait_timeout_s: int = 120,
+        prompt_interval_s: int = 5,
+    ) -> object:
+        """Single Device Call Screening orchestrator backing TC-71..TC-75 mobile and E2E tests."""
+        if action == "incoming_tc71":
+            return self.verify_call_screening_incoming_setting_accessible_tc71()
+        if action == "incoming_rules_tc72":
+            return self.verify_and_select_all_incoming_call_rules_on_device(final_rule=final_rule)
+        if action == "default_incoming_tc73":
+            return self.verify_call_screening_default_incoming_rule_tc73(expected_default=expected_default)
+        if action == "incoming_allow_contacts_tc74":
+            return self.configure_incoming_call_allow_contacts_tc74()
+        if action == "wait_auto_reject_tc74":
+            return self.wait_for_incoming_call_auto_reject(
+                wait_timeout_s=wait_timeout_s,
+                prompt_interval_s=prompt_interval_s,
+            )
+        if action == "outgoing_tc75":
+            return self.verify_call_screening_outgoing_calls_tc75()
+        raise ValueError(f"Unsupported Device Call Screening orchestrate action: {action!r}")
+
     ############ -- Stealth Mode methods -- #############
     def scout_utilities_stealthmode_option_available(self):
         assert self.find_with_scroll(self.scout_utilities_stealthmode_option, "Scout Stealth Mode option not visible")
@@ -3187,13 +3717,15 @@ class ScoutPage(MobileBasePage):
 
     def open_stealth_mode(self) -> None:
         """Open Stealth Mode fresh from Scout -> Utilities and wait for it to load."""
-        self.adb.force_stop("com.sonim.scout.stealthmode")
-        self.open_scout()
-        self.navigate_to_scout_menu("utilities")
-        self.scout_utilities_stealthmode_option_available()
-        self.tap_with_scroll(self.scout_utilities_stealthmode_option, "Stealth Mode")
-        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_package, "Stealth Mode application")
-        self.wait_visible(AppiumBy.ANDROID_UIAUTOMATOR, self.stealth_mode_switch, "Stealth Mode switch")
+        self._open_scout_module(
+            menu_tab="utilities",
+            option_selector=self.scout_utilities_stealthmode_option,
+            label="Stealth Mode",
+            package_selector=self.stealth_mode_package,
+            packages_to_stop=("com.sonim.scout.stealthmode",),
+            availability_check=self.scout_utilities_stealthmode_option_available,
+            ready_selectors=((self.stealth_mode_switch, "Stealth Mode switch"),),
+        )
 
     def _submit_stealth_pin_if_prompted(self, pin: str = "1234") -> None:
         """Enter `pin` and confirm via Right Soft Key (362) or bottom-right softkey tap if prompted."""
@@ -3605,6 +4137,16 @@ class ScoutPage(MobileBasePage):
             "lock_stealth_mode_checked": lock_sw.get_attribute("checked") == "true",
             "vibrate_on_stealth_mode_checked": vibrate_sw.get_attribute("checked") == "true",
         }
+
+    def orchestrate_stealth_mode(self, action: str, *, pin: str = "1234") -> object:
+        """Single Device Stealth Mode orchestrator backing mobile tests."""
+        if action == "profile_and_enable":
+            return self.verify_stealth_mode_profile_and_enable_mode(pin=pin)
+        if action == "linked_settings_tc64":
+            return self.verify_stealth_mode_linked_with_settings(pin=pin)
+        if action == "settings_viewable_tc66":
+            return self.verify_stealth_mode_settings_viewable()
+        raise ValueError(f"Unsupported Device Stealth Mode orchestrate action: {action!r}")
 
     ############ -- Device Settings methods -- #############
     def scout_utilities_devicesettings_option_available(self):

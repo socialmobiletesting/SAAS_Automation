@@ -4,6 +4,8 @@ import re
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
+from pages.base_page import log
+
 
 class GeneralComponentMixin:
     def _init_general_locators(self, page) -> None:
@@ -124,6 +126,61 @@ class GeneralComponentMixin:
 
         self._save_and_verify_contact_transfer_file(name, target_filename)
         return name, target_filename
+
+    def get_contact_transfer_file_names(self) -> list[str]:
+        """Return currently attached Contact Transfer file names inside an open General component."""
+        self.contact_transfer_label.scroll_into_view_if_needed()
+        self.expect_visible(self.contact_transfer_select_area, "Upload Contact Transfer File select box")
+        return [
+            t.strip()
+            for t in self.contact_transfer_chip_names.all_inner_texts()
+            if t.strip()
+        ]
+
+    def restore_contact_transfer_state(self, name: str, initial_files: list[str]) -> list[str]:
+        """Reset General component `name` back to its `initial_files` (empty if none before)."""
+        self.menu.open_policy_components()
+        self.expect_visible(self.heading, "Policy Components heading")
+        self._open_general_component(name)
+        self.contact_transfer_label.scroll_into_view_if_needed()
+        current_files = self.get_contact_transfer_file_names()
+        if current_files == list(initial_files):
+            log.info("Contact Transfer on '%s' already matches initial state %s — no reset needed.", name, initial_files)
+            self.menu.open_policy_components()
+            return current_files
+
+        clear_buttons = self.contact_transfer_select_area.locator("[class*='_clearButton_']")
+        while clear_buttons.count() > 0 and clear_buttons.first.is_visible():
+            self.click(clear_buttons.first, "Clear Contact Transfer file during reset")
+            self.page.wait_for_timeout(200)
+
+        if initial_files:
+            target = initial_files[0]
+            self.click(self.contact_transfer_select_area, "Upload Contact Transfer File area")
+            self.expect_visible(self.file_manager_dialog, "File Manager modal")
+            self.fill(self.file_manager_search_input, target, "File Manager Search files")
+            self.page.wait_for_timeout(600)
+            card = self.file_manager_file_cards.filter(has_text=target).first
+            card.wait_for(state="visible", timeout=10000)
+            if self.file_manager_select_button.is_disabled():
+                self.click(card, f"Restore Contact Transfer file '{target}'")
+            self._save_and_verify_contact_transfer_file(name, target)
+            return [target]
+
+        self.screenshot("contact_transfer_reset_cleared")
+        if self.update_button.is_enabled():
+            self.click(self.update_button, "Update button (reset Contact Transfer)")
+            self.page.wait_for_timeout(1000)
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                raise AssertionError(
+                    f"Failed to reset General component '{name}': {self.form_error_banner.first.inner_text()}"
+                )
+            self.expect_visible(self.heading, "Policy Components heading after reset")
+        self._open_general_component(name)
+        restored = self.get_contact_transfer_file_names()
+        assert not restored, f"Expected empty Contact Transfer files after reset on '{name}', got {restored}"
+        self.screenshot("contact_transfer_reset_verified")
+        return restored
 
     def _upload_file_in_file_manager(self, local_path: str) -> str:
         """Upload `local_path` in the open File Manager modal, wait for completion/refresh, and ensure selected."""

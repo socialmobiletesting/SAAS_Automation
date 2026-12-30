@@ -266,3 +266,28 @@ class AdbClient:
                     "number": (num_m.group(1) if num_m else "").strip(),
                 })
         return contacts
+
+    def count_device_contacts(self) -> int:
+        """Return the number of contacts currently stored in Android Contacts provider."""
+        out = self.run(
+            "shell",
+            "content",
+            "query",
+            "--uri",
+            "content://com.android.contacts/contacts",
+            "--projection",
+            "_id",
+        )
+        return sum(1 for line in out.splitlines() if "Row:" in line)
+
+    def clear_device_contacts(self) -> int:
+        """Delete all existing contacts on device if present, verify 0 remain, and return deleted count."""
+        before = self.count_device_contacts()
+        if before > 0:
+            self.run("shell", "content", "delete", "--uri", "content://com.android.contacts/raw_contacts")
+            after = self.count_device_contacts()
+            assert after == 0, f"Expected 0 contacts after cleanup, found {after}"
+            log.info(f"Deleted {before} existing contact(s) on {self.device_id}; Contacts is now empty (0).")
+        else:
+            log.info(f"Contacts already empty (0) on {self.device_id} — nothing to delete.")
+        return before

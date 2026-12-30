@@ -14,6 +14,11 @@ class PoliciesPage(BasePage):
         self.name_input = page.locator("[data-testid='name'] input")
         self.submit_button = page.get_by_test_id("add-undefined-undefined")
         self.menu = SidebarMenu(page)
+        self.tabs_header_general = page.locator("//div[normalize-space()='General']")
+        self.dropdown_menu_general = page.locator("//span[contains(text(),'Select General Component')]")
+        self.general_component_dropdown = page.locator(
+            "//span[contains(text(),'Select General Component')]/following-sibling::div[contains(@class,'dropdown')][1]"
+        )
         self.tabs_header_security = page.locator("//div[text()='Security']")
         self.tabs_header_applications = page.locator("//div[normalize-space()='Applications']")
         self.edit_component_link = page.get_by_text("Edit Component", exact=False).first
@@ -116,6 +121,20 @@ class PoliciesPage(BasePage):
             "Kiosk",
             "policy_kiosk_attached",
         )
+
+    def ensure_general_component_attached(self, policy_name: str, component_name: str) -> str:
+        """Open `policy_name`, ensure `component_name` is attached on General tab, save if changed, and return Web Policy Version."""
+        self.search_policy(policy_name)
+        self.open_policy_for_configuration(policy_name)
+        self._attach_component_in_tab(
+            self.tabs_header_general,
+            self.dropdown_menu_general,
+            self.general_component_dropdown,
+            component_name,
+            "General",
+            "policy_general_attached",
+        )
+        return self.get_policy_version(policy_name)
 
     def ensure_security_component_attached(self, policy_name: str, component_name: str) -> str:
         """Open `policy_name`, ensure `component_name` is attached on Security tab, save if changed, and return Web Policy Version."""

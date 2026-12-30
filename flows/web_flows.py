@@ -1,27 +1,189 @@
-"""Reusable multi-step web navigation flows, shared across test files.
+"""Reusable multi-step automation flows organized into 3 dashboards:
 
-Each function builds the Page Objects it needs directly from `page`, instead
-of receiving them pre-built as arguments — so a test only has to request
-`page`/`logged_in_page` to reach a given screen, not a fixture for every
-intermediate page along the way. Call these directly from a test body so the
-test still reads top-to-bottom as a plain sequence of steps.
+1. DEVICES DASHBOARD (`orchestrate_*_device` + device reusable helpers)
+2. WEB DASHBOARD     (`orchestrate_*_web` + web portal reusable helpers)
+3. E2E DASHBOARD     (`orchestrate_*_e2e` + web-to-device sync helpers)
+
+Each section follows the exact same feature layout:
+`re-usable methods` -> `kiosk` -> `contact transfer` -> `safe guard & stealth mode` -> `call screening`.
 """
 
+from collections.abc import Callable
+import os
+from typing import Any, TypeVar
+
+import allure
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+from config import settings
+from pages.components.policy_components_page import PolicyComponentsPage
+from pages.components.sidebar_menu import SidebarMenu
 from pages.dashboard_page import DashboardPage
 from pages.devices_page import DevicesPage
 from pages.management_page import ManagementPage
-from pages.components.policy_components_page import PolicyComponentsPage
 from pages.policies_page import PoliciesPage
-from pages.components.sidebar_menu import SidebarMenu
+
+_T = TypeVar("_T")
 
 
+############ == 1. DEVICES DASHBOARD == #############
+# re-usable methods (Devices)
+def verify_device_scout_tabs_and_apps(scout_page, *, check_apps: bool = False) -> None:
+    """Open Sonim SCOUT on device and verify tabs (and tab applications when `check_apps=True`)."""
+    if check_apps:
+        scout_page.verify_all_tab_applications_listed()
+    else:
+        scout_page.verify_all_tabs_accessible()
+
+
+def sync_device_and_check_policy_name(scout_page, policy_name: str) -> None:
+    """Open SCOUT on device, trigger Sync, navigate to Support, and verify applied `policy_name`."""
+    scout_page.open_scout()
+    scout_page.device_sync()
+    scout_page.navigate_to_scout_menu("support")
+    scout_page.policy_name_check(policy_name)
+
+
+def wait_for_device_policy_version_sync(
+    scout_page,
+    *,
+    expected_policy_name: str,
+    expected_policy_version: str,
+    timeout_s: int = 180,
+    poll_interval_s: int = 10,
+) -> tuple[str, str]:
+    """Poll device `SCOUT Information` until `Policy Name` & `Policy Version` match Web."""
+    return scout_page.wait_and_verify_policy_version_synced(
+        expected_policy_name=expected_policy_name,
+        expected_policy_version=expected_policy_version,
+        timeout_s=timeout_s,
+        poll_interval_s=poll_interval_s,
+    )
+
+
+# kiosk methods (Devices)
+def orchestrate_kiosk_device(
+    scout_page,
+    action: str,
+    *,
+    pin: str = "1234",
+    expected_apps: list[str] | None = None,
+    start_time: str | None = None,
+    end_time: str | None = None,
+    wait_timeout_s: int = 20,
+    prompt_interval_s: int = 5,
+    grace_s: int = 60,
+    restore_english: bool = True,
+    english_pin_hint: str = "Enter exit PIN",
+) -> object:
+    """Single Device Kiosk orchestrator shared by Mobile and E2E tests."""
+    return scout_page.orchestrate_kiosk(
+        action,
+        pin=pin,
+        expected_apps=expected_apps,
+        start_time=start_time,
+        end_time=end_time,
+        wait_timeout_s=wait_timeout_s,
+        prompt_interval_s=prompt_interval_s,
+        grace_s=grace_s,
+        restore_english=restore_english,
+        english_pin_hint=english_pin_hint,
+    )
+
+
+# contact transfer methods (Devices)
+def orchestrate_contact_transfer_device(
+    scout_page,
+    action: str,
+    *,
+    file_or_path: str | None = None,
+    contacts_type: str = "Device Contacts",
+    name_column: str = "Contact Name",
+    number_column: str = "Contact Number",
+    timeout_s: int = 20,
+    sender_name: str = "",
+    clear_after: bool = True,
+) -> object:
+    """Single Device Contact Transfer orchestrator shared by Mobile and E2E tests."""
+    return scout_page.orchestrate_contact_transfer(
+        action,
+        file_or_path=file_or_path,
+        contacts_type=contacts_type,
+        name_column=name_column,
+        number_column=number_column,
+        timeout_s=timeout_s,
+        sender_name=sender_name,
+        clear_after=clear_after,
+    )
+
+
+# safe guard & stealth mode methods (Devices)
+def orchestrate_safeguard_device(
+    scout_page,
+    action: str,
+    *,
+    pin: str = "1234",
+    feature_name: str | None = None,
+    app_name: str = "Settings",
+    package_name: str = "com.android.settings",
+    auto_activate: bool = False,
+    expected_apps: list[str] | None = None,
+    required_apps: list[str] | None = None,
+    apps: list[tuple[str, str]] | None = None,
+    sync_wait_s: int = 5,
+) -> object:
+    """Single Device SafeGuard orchestrator shared by Mobile and E2E tests."""
+    return scout_page.orchestrate_safeguard(
+        action,
+        pin=pin,
+        feature_name=feature_name,
+        app_name=app_name,
+        package_name=package_name,
+        auto_activate=auto_activate,
+        expected_apps=expected_apps,
+        required_apps=required_apps,
+        apps=apps,
+        sync_wait_s=sync_wait_s,
+    )
+
+
+def orchestrate_stealth_mode_device(
+    scout_page,
+    action: str,
+    *,
+    pin: str = "1234",
+) -> object:
+    """Single Device Stealth Mode orchestrator for Mobile device validation tests."""
+    return scout_page.orchestrate_stealth_mode(action, pin=pin)
+
+
+# call screening methods (Devices)
+def orchestrate_call_screening_device(
+    scout_page,
+    action: str,
+    *,
+    final_rule: str | None = None,
+    expected_default: str = "Allow calls only from contacts",
+    wait_timeout_s: int = 120,
+    prompt_interval_s: int = 5,
+) -> object:
+    """Single Device Call Screening orchestrator shared by Mobile and E2E tests."""
+    return scout_page.orchestrate_call_screening(
+        action,
+        final_rule=final_rule,
+        expected_default=expected_default,
+        wait_timeout_s=wait_timeout_s,
+        prompt_interval_s=prompt_interval_s,
+    )
+
+
+############ == 2. WEB DASHBOARD == #############
+# re-usable methods (Web)
 def navigate_to_feature_phone_devices(page) -> DevicesPage:
     """Dashboard -> Management -> Feature Phone -> Devices.
 
-    Shared by every regression test that needs to reach the Devices page
-    before doing something policy/component specific. Returns the verified
-    DevicesPage so the caller can continue the chain (e.g. open Policies or
-    Policy Components) without re-navigating.
+    Shared by every Web and E2E test that enters the Feature Phone workspace
+    before navigating to Devices, Policy Components, or Policies.
     """
     DashboardPage(page).open_management()
 
@@ -34,66 +196,13 @@ def navigate_to_feature_phone_devices(page) -> DevicesPage:
     return devices_page
 
 
-def _create_and_open_component(page, component_type: str, name: str) -> PolicyComponentsPage:
-    """Open Policy Components, create a component of `component_type`, and open Configure."""
-    SidebarMenu(page).open_policy_components()
-
-    policy_components_page = PolicyComponentsPage(page)
-    policy_components_page.verify_loaded()
-    if component_type == "Kiosk":
-        policy_components_page.create_kiosk_component(name)
-    else:
-        policy_components_page.create_security_component(name)
-    policy_components_page.open_component_for_configuration(name)
-    return policy_components_page
-
-
-def create_and_open_security_component(page, name: str) -> PolicyComponentsPage:
-    """Devices -> Policy Components -> create a Security component -> open it
-    for configuration.
-
-    Requires the Devices page to already be open (i.e. call
-    `navigate_to_feature_phone_devices` first). Shared by the policy-component
-    regression test and the web-to-mobile e2e test. Returns the verified
-    PolicyComponentsPage, positioned on the component's configuration screen.
-    """
-    return _create_and_open_component(page, "Security", name)
-
-
-def create_and_open_kiosk_component(page, name: str) -> PolicyComponentsPage:
-    """Devices -> Policy Components -> create a Kiosk component -> open it for configuration."""
-    return _create_and_open_component(page, "Kiosk", name)
-
-
-def create_policy_and_assign_security_component(page, policy_name: str, component_name: str) -> PoliciesPage:
-    # devices_page = DevicesPage(page)
-    # devices_page.open_policies()
-
-    side_bar_menu = SidebarMenu(page)
-    side_bar_menu.open_policies()
-
-    policies_page = PoliciesPage(page)
-    policies_page.verify_loaded()
-    policies_page.create_policy(policy_name)
-    policies_page.open_policy_for_configuration(policy_name)
-    policies_page.attach_custom_security_component(component_name)
-    return policies_page
-
-
-def create_policy_and_assign_kiosk_component(page, policy_name: str, component_name: str) -> PoliciesPage:
-    """Policies -> create a Policy -> attach Kiosk component `component_name` -> save."""
-    SidebarMenu(page).open_policies()
-
-    policies_page = PoliciesPage(page)
-    policies_page.verify_loaded()
-    policies_page.create_policy(policy_name)
-    policies_page.open_policy_for_configuration(policy_name)
-    policies_page.attach_custom_kiosk_component(component_name)
-    return policies_page
-
-def navigate_devices_dashboard_search_serial_number(page, device_serial_number: str, policy_name: str) -> DevicesPage:
-    side_bar_menu = SidebarMenu(page)
-    side_bar_menu.open_devices()
+def navigate_devices_dashboard_search_serial_number(
+    page,
+    device_serial_number: str,
+    policy_name: str,
+) -> DevicesPage:
+    """Devices -> search serial number -> verify row -> assign `policy_name`."""
+    SidebarMenu(page).open_devices()
 
     device_page = DevicesPage(page)
     device_page.verify_loaded()
@@ -103,6 +212,160 @@ def navigate_devices_dashboard_search_serial_number(page, device_serial_number: 
     return device_page
 
 
+def open_policy_components_page(
+    page,
+    *,
+    ensure_feature_phone: bool = True,
+) -> PolicyComponentsPage:
+    """Navigate to Management -> Feature Phone -> Policy Components and verify loaded."""
+    if ensure_feature_phone:
+        navigate_to_feature_phone_devices(page)
+    SidebarMenu(page).open_policy_components()
+    return PolicyComponentsPage(page).verify_loaded()
+
+
+def _create_and_open_component(page, component_type: str, name: str) -> PolicyComponentsPage:
+    """Open Policy Components, create a component of `component_type`, and open Configure."""
+    policy_components_page = open_policy_components_page(page, ensure_feature_phone=False)
+    if component_type == "Kiosk":
+        policy_components_page.create_kiosk_component(name)
+    else:
+        policy_components_page.create_security_component(name)
+    policy_components_page.open_component_for_configuration(name)
+    return policy_components_page
+
+
+def create_and_open_security_component(page, name: str) -> PolicyComponentsPage:
+    """Devices -> Policy Components -> create a Security component -> open Configure."""
+    return _create_and_open_component(page, "Security", name)
+
+
+def create_and_open_kiosk_component(page, name: str) -> PolicyComponentsPage:
+    """Devices -> Policy Components -> create a Kiosk component -> open Configure."""
+    return _create_and_open_component(page, "Kiosk", name)
+
+
+def run_on_temp_component(
+    page,
+    *,
+    component_type: str,
+    component_name: str,
+    action: Callable[[PolicyComponentsPage, str], _T],
+) -> _T:
+    """Create a temporary component, run `action(components_page, component_name)`, and delete it cleanly."""
+    navigate_to_feature_phone_devices(page)
+    try:
+        components_page = _create_and_open_component(page, component_type, component_name)
+        return action(components_page, component_name)
+    finally:
+        open_policy_components_page(page, ensure_feature_phone=False).delete_component(component_name)
+
+
+def ensure_kiosk_component_configured(
+    page,
+    *,
+    component_name: str | None = None,
+    whitelisted_apps: tuple[str, ...] | list[str] = ("Settings",),
+    pin: str = "1234",
+    touch_other_settings: bool = False,
+    disable_schedule_if_on: bool = False,
+    create_if_missing: bool = False,
+) -> str:
+    """Open `component_name` (creating if missing when `create_if_missing=True`, or newest Kiosk row) and enable Kiosk."""
+    components_page = open_policy_components_page(page)
+    if component_name:
+        components_page.search_security_component_name(component_name)
+        if create_if_missing:
+            comp_row = page.locator(f"//tr[.//td[@title='{component_name}']]").first
+            try:
+                comp_row.wait_for(state="visible", timeout=3000)
+            except PlaywrightTimeoutError:
+                components_page.create_kiosk_component(component_name)
+        components_page.open_component_for_configuration(component_name)
+        comp_name = component_name
+    else:
+        comp_name = components_page.open_first_kiosk_component()
+
+    components_page.enable_kiosk_mode(
+        whitelisted_apps=whitelisted_apps,
+        pin=pin,
+        touch_other_settings=touch_other_settings,
+        disable_schedule_if_on=disable_schedule_if_on,
+    )
+    return comp_name
+
+
+def open_policies_page(page, *, ensure_feature_phone: bool = False) -> PoliciesPage:
+    """Navigate to Policies and verify loaded (optionally entering Feature Phone first)."""
+    if ensure_feature_phone:
+        navigate_to_feature_phone_devices(page)
+    SidebarMenu(page).open_policies()
+    return PoliciesPage(page).verify_loaded()
+
+
+def attach_component_and_get_policy_version(
+    page,
+    *,
+    policy_name: str,
+    component_name: str,
+    component_type: str = "Kiosk",
+    refresh_version: bool = True,
+    create_if_missing: bool = False,
+) -> str:
+    """Ensure `component_name` is attached to `policy_name` and return the Web Policy Version."""
+    policies_page = open_policies_page(page)
+    if component_type.casefold() == "general":
+        return policies_page.ensure_general_component_attached(policy_name, component_name)
+    if component_type.casefold() == "security":
+        return policies_page.ensure_security_component_attached(policy_name, component_name)
+
+    if create_if_missing:
+        policies_page.search_policy(policy_name)
+        pol_row = page.locator(f"//tr[.//td[@title='{policy_name}']]").first
+        try:
+            pol_row.wait_for(state="visible", timeout=3000)
+        except PlaywrightTimeoutError:
+            policies_page.create_policy(policy_name)
+        policies_page.open_policy_for_configuration(policy_name)
+        policies_page.attach_custom_kiosk_component(component_name)
+    elif refresh_version:
+        policies_page.refresh_policy_version(
+            policy_name=policy_name,
+            kiosk_component_name=component_name,
+        )
+    else:
+        return policies_page.get_policy_version(policy_name)
+
+    policies_page.verify_kiosk_component_attached(policy_name, component_name)
+    return open_policies_page(page).get_policy_version(policy_name)
+
+
+def create_policy_and_assign_security_component(
+    page,
+    policy_name: str,
+    component_name: str,
+) -> PoliciesPage:
+    """Policies -> create a Policy -> attach Security component `component_name` -> save."""
+    policies_page = open_policies_page(page)
+    policies_page.create_policy(policy_name)
+    policies_page.open_policy_for_configuration(policy_name)
+    policies_page.attach_custom_security_component(component_name)
+    return policies_page
+
+
+def create_policy_and_assign_kiosk_component(
+    page,
+    policy_name: str,
+    component_name: str,
+) -> PoliciesPage:
+    """Policies -> create a Policy -> attach Kiosk component `component_name` -> save."""
+    policies_page = open_policies_page(page)
+    policies_page.create_policy(policy_name)
+    policies_page.open_policy_for_configuration(policy_name)
+    policies_page.attach_custom_kiosk_component(component_name)
+    return policies_page
+
+
 def open_policy_applications_for_edit(
     page,
     policy_name: str = "dev",
@@ -110,21 +373,1066 @@ def open_policy_applications_for_edit(
 ) -> PolicyComponentsPage:
     """Open `policy_name` -> `Applications` -> `Edit Component`, or configure `app_component` directly."""
     navigate_to_feature_phone_devices(page)
-    sidebar = SidebarMenu(page)
-    components_page = PolicyComponentsPage(page)
     if app_component:
-        sidebar.open_policy_components()
-        components_page.verify_loaded()
+        components_page = open_policy_components_page(page, ensure_feature_phone=False)
+        components_page.search_security_component_name(app_component)
         components_page.open_component_for_configuration(app_component)
-    else:
-        sidebar.open_policies()
-        policies_page = PoliciesPage(page).verify_loaded()
-        policies_page.open_policy_tab_edit_component(policy_name, "Applications")
-    return components_page
+        return components_page
+
+    policies_page = open_policies_page(page)
+    policies_page.open_policy_tab_edit_component(policy_name, "Applications")
+    return PolicyComponentsPage(page)
 
 
+# kiosk methods (Web)
+def orchestrate_kiosk_web(
+    page,
+    *,
+    action: str,
+    component_name: str | None = None,
+    policy_name: str | None = None,
+    pin: str | None = "1234",
+    enable_kiosk_if_off: bool = True,
+    whitelisted_apps: tuple[str, ...] | list[str] = (),
+    disable_schedule_if_on: bool = False,
+    start_time: str | None = None,
+    end_time: str | None = None,
+    always_update: bool = False,
+    touch_other_settings: bool = False,
+    create_if_missing: bool = False,
+) -> object:
+    """Single Web Kiosk orchestrator (ON/OFF check, enable, notifications, apps, schedule, Exit PIN)."""
+    if action == "enable":
+        return ensure_kiosk_component_configured(
+            page,
+            component_name=component_name,
+            whitelisted_apps=whitelisted_apps or ("Settings",),
+            pin=pin or "1234",
+            touch_other_settings=touch_other_settings,
+            disable_schedule_if_on=disable_schedule_if_on,
+            create_if_missing=create_if_missing,
+        )
+
+    components_page = open_policy_components_page(page)
+    if action == "check_state":
+        comp_name, changed = components_page.check_kiosk_enabled_state(
+            name=component_name,
+            enable_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            expected_apps=whitelisted_apps or None,
+        )
+        if policy_name:
+            open_policies_page(page).verify_kiosk_component_attached(policy_name, comp_name)
+        return comp_name, changed
+
+    if action == "show_notifications_on":
+        target_name = components_page.enable_kiosk_show_notifications(
+            name=component_name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
+        )
+        active_pin = getattr(components_page, "last_kiosk_exit_pin", "").strip() or (pin or "1234")
+        return target_name, True, active_pin
+
+    if action == "show_notifications_off":
+        target_name, changed = components_page.disable_kiosk_show_notifications(
+            name=component_name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
+        )
+        active_pin = getattr(components_page, "last_kiosk_exit_pin", "").strip() or (pin or "1234")
+        return target_name, changed, active_pin
+
+    if action == "whitelisted_apps":
+        target_name = components_page.ensure_kiosk_whitelisted_apps(
+            whitelisted_apps=whitelisted_apps,
+            name=component_name,
+            always_update=always_update,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            disable_schedule_if_on=disable_schedule_if_on,
+        )
+        if policy_name:
+            attach_component_and_get_policy_version(
+                page,
+                policy_name=policy_name,
+                component_name=target_name,
+                component_type="Kiosk",
+                refresh_version=True,
+            )
+        return target_name
+
+    if action == "schedule":
+        assert start_time and end_time, "start_time and end_time are required for Kiosk action='schedule'."
+        return components_page.set_kiosk_schedule_times(
+            start_time=start_time,
+            end_time=end_time,
+            name=component_name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            whitelisted_apps=whitelisted_apps,
+        )
+
+    if action == "random_pin":
+        return components_page.set_random_kiosk_exit_pin(
+            name=component_name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
+        )
+
+    if action in {"exit_pin", "default_pin"}:
+        resolved_pin = pin or "1234"
+        if enable_kiosk_if_off or disable_schedule_if_on:
+            return components_page.set_default_kiosk_exit_pin(
+                pin=resolved_pin,
+                name=component_name,
+                enable_kiosk_if_off=enable_kiosk_if_off,
+                whitelisted_apps=whitelisted_apps,
+                disable_schedule_if_on=disable_schedule_if_on,
+            )
+        comp_name = components_page.set_kiosk_exit_pin(
+            pin=resolved_pin,
+            name=component_name,
+            enable_kiosk_if_off=False,
+            whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=False,
+        )
+        return comp_name, "", resolved_pin
+
+    raise ValueError(f"Unsupported Web Kiosk orchestrate action: {action!r}")
 
 
+# contact transfer methods (Web)
+def orchestrate_contact_transfer_web(
+    page,
+    *,
+    action: str = "upload_or_select",
+    component_name: str | None = None,
+    file_or_path: str | None = None,
+    file_paths: list[str] | tuple[str, ...] | None = None,
+    reset_to_initial: bool = True,
+    initial_files_out: list[str] | None = None,
+) -> tuple[str, object]:
+    """Single Web Contact Transfer orchestrator backing single-upload, multi-upload, and reset."""
+    components_page = open_policy_components_page(page)
+    comp_name = components_page._open_general_component(component_name)
+    initial_files = components_page.get_contact_transfer_file_names()
+    if initial_files_out is not None:
+        initial_files_out.clear()
+        initial_files_out.extend(initial_files)
+
+    # Re-open Policy Components list cleanly before calling upload methods
+    open_policy_components_page(page, ensure_feature_phone=False)
+    try:
+        if action == "multi_upload":
+            assert file_paths is not None, "file_paths is required for action='multi_upload'."
+            return components_page.upload_contact_transfer_files_and_update(
+                file_paths=list(file_paths),
+                name=comp_name,
+            )
+        if action == "upload_or_select":
+            return components_page.verify_and_upload_contact_transfer_file(
+                name=comp_name,
+                file_or_path=file_or_path,
+            )
+        raise ValueError(f"Unsupported Web Contact Transfer orchestrate action: {action!r}")
+    finally:
+        if reset_to_initial:
+            try:
+                components_page.restore_contact_transfer_state(comp_name, initial_files)
+            except Exception as exc:
+                from pages.base_page import log as _web_log
+                _web_log.warning(f"Failed to reset Contact Transfer state on '{comp_name}': {exc}")
 
 
+# safe guard & stealth mode methods (Web)
+def orchestrate_safeguard_web(
+    page,
+    *,
+    mode: str,
+    component_name: str | None = None,
+    pin: str = "1234",
+    option_label: str | None = None,
+    option_labels: list[str] | None = None,
+    pin_timeout: str = "0",
+    policy_name: str | None = None,
+    temp_name: str | None = None,
+) -> tuple[str, object]:
+    """Single Web Safe Guard & Factory Reset orchestrator backing Web and E2E tests."""
+    if mode == "all_options_temp":
+        target_name = temp_name or "Automation-SafeGuard-Check"
+        options = run_on_temp_component(
+            page,
+            component_type="Security",
+            component_name=target_name,
+            action=lambda cp, comp_name: cp.verify_safeguard_options_accessible(
+                name=comp_name,
+                pin=pin,
+            ),
+        )
+        return target_name, options
 
+    components_page = open_policy_components_page(page)
+    if mode == "update_existing":
+        comp_name, verified_options, new_timeout = components_page.update_existing_safeguard_component(
+            name=component_name,
+            pin=pin,
+        )
+        return comp_name, {"verified_options": verified_options, "timeout": new_timeout}
+
+    if mode == "profile_option":
+        assert option_label, "option_label is required for mode='profile_option'."
+        comp_name = components_page.enable_safeguard_profile_option(
+            option_label=option_label,
+            name=component_name,
+            pin=pin,
+        )
+        return comp_name, option_label
+
+    if mode == "profile_options_on_policy":
+        labels = option_labels or list(components_page.safeguard_profile_options.keys())
+        comp_name, enabled = components_page.enable_safeguard_profile_options(
+            option_labels=labels,
+            name=component_name,
+            pin=pin,
+            pin_timeout=pin_timeout,
+        )
+        if policy_name:
+            policies_page = open_policies_page(page)
+            policies_page.verify_policy_security_safeguard_applied(
+                policy_name=policy_name,
+                security_component_name=comp_name,
+            )
+        return comp_name, enabled
+
+    if mode == "factory_reset":
+        comp_name = components_page.enable_factory_reset_with_pin(name=component_name, pin=pin)
+        return comp_name, pin
+
+    if mode == "random_timeout":
+        comp_name, timeout_sec = components_page.set_random_safeguard_pin_timeout(
+            name=component_name,
+            pin=pin,
+        )
+        return comp_name, timeout_sec
+
+    if mode == "random_pin":
+        comp_name, new_pin, timeout_sec = components_page.set_random_safeguard_pin(name=component_name)
+        return comp_name, {"pin": new_pin, "timeout": timeout_sec}
+
+    if mode == "disable_default":
+        comp_name, was_on = components_page.disable_safeguard_default_and_save(name=component_name)
+        return comp_name, was_on
+
+    raise ValueError(f"Unsupported Safe Guard flow mode: {mode!r}")
+
+
+def orchestrate_stealth_mode_web(
+    page,
+    *,
+    mode: str,
+    component_name: str | None = None,
+    policy_name: str = "dev",
+    brightness_level: str | None = None,
+    media_volume: str | None = None,
+    slider_overrides: dict[str, str] | None = None,
+) -> tuple[str, object]:
+    """Single Web Stealth Mode orchestrator backing Web tests (`"tc63"`, `"profile_settings"`, `"locked_view_tc66"`)."""
+    components_page = open_policy_components_page(page)
+    if mode == "tc63":
+        return components_page.configure_and_update_stealth_mode(
+            name=component_name,
+            brightness_level=brightness_level,
+            media_volume=media_volume,
+        )
+    if mode == "profile_settings":
+        return components_page.update_stealth_mode_profile(
+            name=component_name,
+            slider_overrides=slider_overrides,
+        )
+    if mode == "locked_view_tc66":
+        comp_name = components_page.enable_locked_stealth_mode(name=component_name)
+        policies_page = open_policies_page(page)
+        verified_tabs = policies_page.verify_policy_locked_stealth_and_safeguard_viewable(
+            policy_name=policy_name,
+            security_component_name=comp_name,
+        )
+        return comp_name, verified_tabs
+
+    raise ValueError(f"Unsupported Stealth Mode flow mode: {mode!r}")
+
+
+# call screening methods (Web)
+def orchestrate_call_screening_web(
+    page,
+    *,
+    action: str,
+    component_name: str | None = None,
+    temp_name: str | None = None,
+) -> tuple[str, object]:
+    """Single Web Call Screening orchestrator backing Web and E2E TC-71..TC-75 tests."""
+    if action == "default_incoming_tc73":
+        target_name = temp_name or "Automation-CallScreening-Default"
+        default_rule = run_on_temp_component(
+            page,
+            component_type="Security",
+            component_name=target_name,
+            action=lambda cp, _name: cp.verify_default_incoming_call_restriction(),
+        )
+        return target_name, default_rule
+
+    components_page = open_policy_components_page(page)
+    if action == "incoming_tc71":
+        return components_page.verify_and_select_incoming_call_screening_options(name=component_name)
+    if action == "incoming_rules_popup_tc72":
+        return components_page.verify_incoming_call_restriction_rule_options(name=component_name)
+    if action == "incoming_allow_contacts_tc74":
+        return components_page.configure_incoming_call_allow_contacts_only(name=component_name)
+    if action == "outgoing_tc75":
+        return components_page.verify_outgoing_calls_toggle_and_options(name=component_name)
+    if action == "outgoing_allow_contacts":
+        return components_page.configure_outgoing_call_allow_contacts_only(name=component_name)
+
+    raise ValueError(f"Unsupported Call Screening flow action: {action!r}")
+
+
+############ == 3. E2E DASHBOARD == #############
+# re-usable methods (E2E)
+def resolve_security_component_and_policy_args() -> tuple[str | None, str, int, int]:
+    """Resolve Security component name, policy name, and sync timing args from environment."""
+    target_component = (
+        os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+        or os.getenv("COMPONENT_NAME", "").strip()
+        or settings.test_data.security_component_name
+        or None
+    )
+    policy_name = os.getenv("POLICY_NAME", "").strip() or "dev"
+    sync_timeout_s = int(os.getenv("POLICY_SYNC_TIMEOUT_S", "180"))
+    poll_interval_s = int(os.getenv("POLICY_SYNC_POLL_INTERVAL_S", "10"))
+    return target_component, policy_name, sync_timeout_s, poll_interval_s
+
+
+def sync_policy_and_verify_device_version(
+    page,
+    request,
+    *,
+    component_name: str,
+    policy_name: str,
+    component_type: str = "Kiosk",
+    sync_timeout_s: int = 180,
+    poll_interval_s: int = 10,
+    refresh_version: bool = True,
+    attachment_name: str | None = None,
+    attachment_text: str | None = None,
+) -> tuple[object, str, str, str]:
+    """Attach `component_name` to `policy_name` on Web, read Version, and poll SCOUT Information until synced."""
+    web_version = attach_component_and_get_policy_version(
+        page,
+        policy_name=policy_name,
+        component_name=component_name,
+        component_type=component_type,
+        refresh_version=refresh_version,
+    )
+    if attachment_name:
+        body = (
+            f"Component: {component_name}\nPolicy: {policy_name}\nWeb Version: {web_version}"
+            + (f"\n{attachment_text}" if attachment_text else "")
+        )
+        allure.attach(body, name=attachment_name, attachment_type=allure.attachment_type.TEXT)
+
+    with allure.step("Device: Wait for SCOUT Information Policy Name & Version to match Web"):
+        scout_page = request.getfixturevalue("scout_page")
+        synced_name, synced_version = wait_for_device_policy_version_sync(
+            scout_page,
+            expected_policy_name=policy_name,
+            expected_policy_version=web_version,
+            timeout_s=sync_timeout_s,
+            poll_interval_s=poll_interval_s,
+        )
+    return scout_page, web_version, synced_name, synced_version
+
+
+# kiosk methods (E2E)
+def orchestrate_kiosk_e2e(
+    page,
+    request,
+    *,
+    action: str,
+    component_name: str | None = None,
+    policy_name: str = "dev",
+    pin: str | None = "1234",
+    enable_kiosk_if_off: bool = True,
+    whitelisted_apps: tuple[str, ...] | list[str] = (),
+    disable_schedule_if_on: bool = False,
+    start_time: str | None = None,
+    end_time: str | None = None,
+    sync_timeout_s: int = 180,
+    poll_interval_s: int = 10,
+    device_wait_timeout_s: int = 20,
+    prompt_interval_s: int = 5,
+    grace_s: int = 60,
+    restore_english: bool = True,
+    always_update: bool = False,
+    override_exit_pin: str = "",
+) -> dict[str, Any]:
+    """Single E2E Kiosk orchestrator: Web Kiosk -> Policy Version Sync -> Device Kiosk Verification."""
+    apps = list(whitelisted_apps or settings.test_data.kiosk_whitelisted_apps)
+
+    if action in {"exit_default_pin", "exit_random_pin"}:
+        pin_mode = "random_pin" if action == "exit_random_pin" else "default_pin"
+        pin_label = "Random Exit PIN" if action == "exit_random_pin" else "Default Exit PIN"
+        target_name, old_pin, saved_pin = orchestrate_kiosk_web(
+            page,
+            action=pin_mode,
+            pin=None if action == "exit_random_pin" else (pin or "1234"),
+            component_name=component_name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            whitelisted_apps=apps,
+            disable_schedule_if_on=True,
+        )
+        scout_page, web_version, synced_name, synced_version = sync_policy_and_verify_device_version(
+            page,
+            request,
+            component_name=target_name,
+            policy_name=policy_name,
+            component_type="Kiosk",
+            sync_timeout_s=sync_timeout_s,
+            poll_interval_s=poll_interval_s,
+            attachment_name="Web Kiosk Exit PIN & Policy Version",
+            attachment_text=f"{pin_label}: {saved_pin}",
+        )
+        with allure.step("Device: Verify Kiosk applied, enter Exit PIN, and verify Kiosk exited to main screen"):
+            in_kiosk = orchestrate_kiosk_device(scout_page, "check_applied", wait_timeout_s=device_wait_timeout_s)
+            orchestrate_kiosk_device(scout_page, "exit", pin=saved_pin)
+        return {
+            "component": target_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "in_kiosk": in_kiosk,
+            "old_pin": old_pin,
+            "exit_pin": saved_pin,
+        }
+
+    if action == "language_localization":
+        target_name = orchestrate_kiosk_web(
+            page,
+            action="whitelisted_apps",
+            whitelisted_apps=apps,
+            component_name=component_name,
+            policy_name=None,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            disable_schedule_if_on=True,
+        )
+        scout_page, web_version, synced_name, synced_version = sync_policy_and_verify_device_version(
+            page,
+            request,
+            component_name=target_name,
+            policy_name=policy_name,
+            component_type="Kiosk",
+            sync_timeout_s=sync_timeout_s,
+            poll_interval_s=poll_interval_s,
+            attachment_name="Web Kiosk Component Config",
+            attachment_text=f"Whitelisted Apps: {apps}",
+        )
+        with allure.step("Device: Verify Kiosk active, switch non-English language, and verify localized UI"):
+            in_kiosk = orchestrate_kiosk_device(scout_page, "check_applied", wait_timeout_s=device_wait_timeout_s)
+            device_locale, localized_details = orchestrate_kiosk_device(
+                scout_page,
+                "set_non_english_and_verify",
+                restore_english=restore_english,
+            )
+            allure.attach(
+                f"Device Locale: {device_locale}\nLocalized Exit Dialog: {localized_details}",
+                name="Device Kiosk Localization",
+                attachment_type=allure.attachment_type.TEXT,
+            )
+        return {
+            "component": target_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "in_kiosk": in_kiosk,
+            "device_locale": device_locale,
+            "localized_details": localized_details,
+        }
+
+    if action == "schedule":
+        assert start_time and end_time, "start_time and end_time are required for E2E Kiosk schedule."
+        target_name = orchestrate_kiosk_web(
+            page,
+            action="schedule",
+            start_time=start_time,
+            end_time=end_time,
+            component_name=component_name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            whitelisted_apps=apps,
+        )
+        scout_page, web_version, synced_name, synced_version = sync_policy_and_verify_device_version(
+            page,
+            request,
+            component_name=target_name,
+            policy_name=policy_name,
+            component_type="Kiosk",
+            sync_timeout_s=sync_timeout_s,
+            poll_interval_s=poll_interval_s,
+            attachment_name="Web Kiosk Schedule & Policy Version",
+            attachment_text=f"Start Time: {start_time}\nEnd Time: {end_time}",
+        )
+        with allure.step("Device: Wait for Start Time -> verify Kiosk enabled; wait for End Time -> verify Kiosk ended"):
+            orchestrate_kiosk_device(
+                scout_page,
+                "schedule",
+                start_time=start_time,
+                end_time=end_time,
+                grace_s=grace_s,
+            )
+        return {
+            "component": target_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+        }
+
+    if action == "notifications_on":
+        target_name, _, _ = orchestrate_kiosk_web(
+            page,
+            action="show_notifications_on",
+            component_name=component_name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            whitelisted_apps=apps,
+            disable_schedule_if_on=True,
+        )
+        scout_page, web_version, synced_name, synced_version = sync_policy_and_verify_device_version(
+            page,
+            request,
+            component_name=target_name,
+            policy_name=policy_name,
+            component_type="Kiosk",
+            sync_timeout_s=sync_timeout_s,
+            poll_interval_s=poll_interval_s,
+            attachment_name="Web Kiosk Notifications & Policy Version",
+            attachment_text="Show Notifications: ON",
+        )
+        with allure.step("Device: Verify Kiosk active and Kiosk notification icon opens notifications"):
+            in_kiosk = orchestrate_kiosk_device(scout_page, "check_applied", wait_timeout_s=device_wait_timeout_s)
+            orchestrate_kiosk_device(scout_page, "notifications")
+        return {
+            "component": target_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "in_kiosk": in_kiosk,
+        }
+
+    if action == "whitelisted_apps":
+        target_name = orchestrate_kiosk_web(
+            page,
+            action="whitelisted_apps",
+            whitelisted_apps=apps,
+            component_name=component_name,
+            policy_name=None,
+            always_update=always_update,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            disable_schedule_if_on=True,
+        )
+        scout_page, web_version, synced_name, synced_version = sync_policy_and_verify_device_version(
+            page,
+            request,
+            component_name=target_name,
+            policy_name=policy_name,
+            component_type="Kiosk",
+            sync_timeout_s=sync_timeout_s,
+            poll_interval_s=poll_interval_s,
+            attachment_name="Web Kiosk Whitelisted Apps & Policy Version",
+            attachment_text=f"Whitelisted Apps: {apps}",
+        )
+        with allure.step("Device: Verify Kiosk mode is applied and all whitelisted apps appear on Homescreen"):
+            in_kiosk = orchestrate_kiosk_device(scout_page, "check_applied", wait_timeout_s=device_wait_timeout_s)
+            orchestrate_kiosk_device(scout_page, "whitelisted_apps", expected_apps=apps)
+        return {
+            "component": target_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "in_kiosk": in_kiosk,
+            "apps": apps,
+        }
+
+    if action == "policy_version_sync":
+        target_name = orchestrate_kiosk_web(
+            page,
+            action="enable",
+            component_name=component_name,
+            whitelisted_apps=apps,
+            pin=pin or "1234",
+            touch_other_settings=False,
+            disable_schedule_if_on=True,
+            create_if_missing=True,
+        )
+        resolved_policy = policy_name or ""
+        web_version = (
+            open_policies_page(page).get_policy_version(resolved_policy)
+            if resolved_policy
+            else None
+        )
+        with allure.step("Device: Check SCOUT Information Policy Name & Version and match Web"):
+            scout_page = request.getfixturevalue("scout_page")
+            if not resolved_policy or web_version is None:
+                dev_policy_name, _ = scout_page.read_scout_policy_info()
+                resolved_policy = resolved_policy or dev_policy_name
+                web_version = open_policies_page(page).get_policy_version(resolved_policy)
+            synced_name, synced_version = wait_for_device_policy_version_sync(
+                scout_page,
+                expected_policy_name=resolved_policy,
+                expected_policy_version=web_version,
+                timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+            )
+            allure.attach(
+                f"Component: {target_name}\nPolicy: {resolved_policy}\nWeb Version: {web_version}\n"
+                f"Device Policy: {synced_name}\nDevice Version: {synced_version}",
+                name="Web vs Device Policy Version Match",
+                attachment_type=allure.attachment_type.TEXT,
+            )
+        with allure.step("Device: Verify device is in Kiosk mode after Policy Name & Version match"):
+            in_kiosk = orchestrate_kiosk_device(scout_page, "check_applied", wait_timeout_s=device_wait_timeout_s)
+        return {
+            "component": target_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "in_kiosk": in_kiosk,
+        }
+
+    if action == "show_none_notifications_tc55":
+        target_name, web_changed, saved_pin = orchestrate_kiosk_web(
+            page,
+            action="show_notifications_off",
+            component_name=component_name,
+            enable_kiosk_if_off=enable_kiosk_if_off,
+            pin=pin or "1234",
+            whitelisted_apps=apps,
+            disable_schedule_if_on=True,
+        )
+        active_pin = override_exit_pin or saved_pin
+        scout_page, web_version, synced_name, synced_version = sync_policy_and_verify_device_version(
+            page,
+            request,
+            component_name=target_name,
+            policy_name=policy_name,
+            component_type="Kiosk",
+            sync_timeout_s=sync_timeout_s,
+            poll_interval_s=poll_interval_s,
+            attachment_name="Web Kiosk Show None & Policy Version",
+            attachment_text=f"Show Notifications Disabled (changed={web_changed})\nExit PIN: {active_pin}",
+        )
+        device_expected_apps = list(whitelisted_apps) if whitelisted_apps else None
+        with allure.step("Device: Verify 'Show None' in Kiosk, wait for SMS/MMS/Email, exit Kiosk, and check My Notifications"):
+            device_result = orchestrate_kiosk_device(
+                scout_page,
+                "show_none_notifications",
+                pin=active_pin,
+                wait_timeout_s=device_wait_timeout_s,
+                prompt_interval_s=prompt_interval_s,
+                expected_apps=device_expected_apps,
+            )
+            allure.attach(
+                f"Device TC-55 Result: {device_result}",
+                name="Device Kiosk Show None Verification",
+                attachment_type=allure.attachment_type.TEXT,
+            )
+        return {
+            "component": target_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "web_changed": web_changed,
+            "exit_pin": active_pin,
+            "device_result": device_result,
+        }
+
+    raise ValueError(f"Unsupported E2E Kiosk orchestrate action: {action!r}")
+
+
+# contact transfer methods (E2E)
+def orchestrate_contact_transfer_e2e(
+    page,
+    request,
+    *,
+    action: str,
+    component_name: str | None = None,
+    policy_name: str | None = None,
+    file_or_path: str | None = None,
+    file_paths: list[str] | tuple[str, ...] | None = None,
+    contacts_type: str = "Device Contacts",
+    name_column: str = "Contact Name",
+    number_column: str = "Contact Number",
+    verify_policy_version: bool = True,
+    reset_to_initial: bool = True,
+    sync_timeout_s: int | None = None,
+    poll_interval_s: int | None = None,
+) -> dict[str, Any]:
+    """Single E2E Contact Transfer orchestrator: Web upload -> Policy Version Sync -> Device import -> Reset."""
+    target_policy = (
+        (policy_name or "").strip()
+        or os.getenv("POLICY_NAME", settings.test_data.policy_name).strip()
+        or "dev"
+    )
+    resolved_timeout = sync_timeout_s if sync_timeout_s is not None else int(os.getenv("POLICY_SYNC_TIMEOUT_S", "180"))
+    resolved_interval = poll_interval_s if poll_interval_s is not None else int(os.getenv("POLICY_SYNC_POLL_INTERVAL_S", "10"))
+
+    if action == "mdb_only":
+        scout_page = request.getfixturevalue("scout_page")
+        device_result = orchestrate_contact_transfer_device(
+            scout_page,
+            "mdb_verify",
+            file_or_path=file_or_path,
+            contacts_type=contacts_type,
+            name_column=name_column,
+            number_column=number_column,
+        )
+        return {
+            "component": "device-only",
+            "selected_file": file_or_path or settings.test_data.contact_transfer_mdb_file,
+            "device_result": device_result,
+        }
+
+    initial_files: list[str] = []
+    logged_in_page = page or request.getfixturevalue("logged_in_page")
+    comp_name: str | None = component_name
+
+    if action == "csv_device_then_web":
+        scout_page = request.getfixturevalue("scout_page")
+        csv_file = file_or_path or "template_prov_contact_transfer.csv"
+        device_result = orchestrate_contact_transfer_device(
+            scout_page,
+            "csv_verify",
+            file_or_path=csv_file,
+            clear_after=False,
+        )
+        expected_names, expected_numbers = device_result["expected_contacts"]
+        try:
+            comp_name, selected_file = orchestrate_contact_transfer_web(
+                logged_in_page,
+                action="upload_or_select",
+                component_name=component_name,
+                file_or_path=csv_file,
+                reset_to_initial=False,
+                initial_files_out=initial_files,
+            )
+            allure.attach(
+                f"Component: {comp_name}\nSelected/Uploaded File: {selected_file}",
+                name="Web Contact Transfer Verification",
+                attachment_type=allure.attachment_type.TEXT,
+            )
+            if verify_policy_version:
+                sync_policy_and_verify_device_version(
+                    logged_in_page,
+                    request,
+                    component_name=comp_name,
+                    policy_name=target_policy,
+                    component_type="General",
+                    sync_timeout_s=resolved_timeout,
+                    poll_interval_s=resolved_interval,
+                )
+            recheck = scout_page.assert_expected_contacts_on_device(
+                expected_names,
+                expected_numbers,
+                os.path.basename(csv_file),
+            )
+            device_result["post_web_contacts_recheck"] = recheck
+            return {
+                "component": comp_name,
+                "selected_file": selected_file,
+                "device_result": device_result,
+            }
+        finally:
+            if reset_to_initial and comp_name:
+                PolicyComponentsPage(logged_in_page).restore_contact_transfer_state(comp_name, initial_files)
+            scout_page.adb.clear_device_contacts()
+            scout_page._cleanup_contact_transfer_and_go_home()
+
+    if action == "multi_upload_csv_duplicate":
+        scout_page = request.getfixturevalue("scout_page")
+        csv_file = file_or_path or "template_prov_contact_transfer.csv"
+        device_result = orchestrate_contact_transfer_device(
+            scout_page,
+            "csv_duplicate_review_delete",
+            file_or_path=csv_file,
+            clear_after=False,
+        )
+        expected_names, expected_numbers = device_result["expected_contacts"]
+        try:
+            comp_name, uploaded_files = orchestrate_contact_transfer_web(
+                logged_in_page,
+                action="multi_upload",
+                component_name=component_name,
+                file_paths=file_paths,
+                reset_to_initial=False,
+                initial_files_out=initial_files,
+            )
+            if verify_policy_version:
+                sync_policy_and_verify_device_version(
+                    logged_in_page,
+                    request,
+                    component_name=comp_name,
+                    policy_name=target_policy,
+                    component_type="General",
+                    sync_timeout_s=resolved_timeout,
+                    poll_interval_s=resolved_interval,
+                )
+            recheck = scout_page.assert_expected_contacts_on_device(
+                expected_names,
+                expected_numbers,
+                os.path.basename(csv_file),
+            )
+            device_result["post_web_contacts_recheck"] = recheck
+            return {
+                "component": comp_name,
+                "uploaded_files": uploaded_files,
+                "device_result": device_result,
+            }
+        finally:
+            if reset_to_initial and comp_name:
+                PolicyComponentsPage(logged_in_page).restore_contact_transfer_state(comp_name, initial_files)
+            scout_page.adb.clear_device_contacts()
+            scout_page._cleanup_contact_transfer_and_go_home()
+
+    try:
+        comp_name, selected_file = orchestrate_contact_transfer_web(
+            logged_in_page,
+            action="upload_or_select",
+            component_name=component_name,
+            file_or_path=file_or_path,
+            reset_to_initial=False,
+            initial_files_out=initial_files,
+        )
+        allure.attach(
+            f"Component: {comp_name}\nSelected/Uploaded File: {selected_file}",
+            name="Web Contact Transfer Verification",
+            attachment_type=allure.attachment_type.TEXT,
+        )
+        if verify_policy_version:
+            _, web_ver, synced_pol, synced_ver = sync_policy_and_verify_device_version(
+                logged_in_page,
+                request,
+                component_name=comp_name,
+                policy_name=target_policy,
+                component_type="General",
+                sync_timeout_s=resolved_timeout,
+                poll_interval_s=resolved_interval,
+            )
+        else:
+            web_ver = synced_pol = synced_ver = ""
+        scout_page = request.getfixturevalue("scout_page")
+        device_result = orchestrate_contact_transfer_device(
+            scout_page,
+            action,
+            file_or_path=file_or_path,
+            contacts_type=contacts_type,
+            name_column=name_column,
+            number_column=number_column,
+        )
+        return {
+            "component": comp_name,
+            "policy": synced_pol,
+            "web_version": web_ver,
+            "device_version": synced_ver,
+            "selected_file": selected_file,
+            "device_result": device_result,
+        }
+    finally:
+        if reset_to_initial and comp_name:
+            PolicyComponentsPage(logged_in_page).restore_contact_transfer_state(comp_name, initial_files)
+
+
+# safe guard & stealth mode methods (E2E)
+def orchestrate_safeguard_e2e(
+    page,
+    request,
+    *,
+    mode: str,
+    component_name: str | None = None,
+    pin: str = "1234",
+    temp_name: str | None = None,
+) -> dict[str, Any]:
+    """Single E2E SafeGuard orchestrator: Web Security component + Device SafeGuard checks."""
+    if mode == "all_options_tc30":
+        target_temp = temp_name or "Automation-SafeGuard-Comp"
+        _, web_options = orchestrate_safeguard_web(
+            page,
+            mode="all_options_temp",
+            pin=pin,
+            temp_name=target_temp,
+        )
+        allure.attach(
+            f"Component: {target_temp}\nVerified Options: {web_options}",
+            name="Web Safe Guard Options Verification",
+            attachment_type=allure.attachment_type.TEXT,
+        )
+        scout_page = request.getfixturevalue("scout_page")
+        device_options = orchestrate_safeguard_device(scout_page, "options_displayed")
+        allure.attach(
+            f"Displayed SafeGuard Options: {device_options}",
+            name="Device SafeGuard Options Verification",
+            attachment_type=allure.attachment_type.TEXT,
+        )
+        return {
+            "component": target_temp,
+            "web_options": web_options,
+            "device_options": device_options,
+        }
+
+    if mode == "activation_off_tc32":
+        comp_name, was_on = orchestrate_safeguard_web(
+            page,
+            mode="disable_default",
+            component_name=component_name,
+        )
+        allure.attach(
+            f"Component: {comp_name}\nwas_on={was_on}\nnow_enabled=False",
+            name="Web Safe Guard Disabled Verification",
+            attachment_type=allure.attachment_type.TEXT,
+        )
+        scout_page = request.getfixturevalue("scout_page")
+        opened_after_sync = orchestrate_safeguard_device(scout_page, "apps_open_no_pin_after_web_disable")
+        scout_page.open_safeguard()
+        verified_tc32 = orchestrate_safeguard_device(scout_page, "no_pin_activation_off", pin=pin)
+        allure.attach(
+            f"Opened after Web disable: {opened_after_sync}\nTC-32 Activation OFF verified: {verified_tc32}",
+            name="Device SafeGuard Off No-PIN Verification",
+            attachment_type=allure.attachment_type.TEXT,
+        )
+        return {
+            "component": comp_name,
+            "was_on": was_on,
+            "opened_after_sync": opened_after_sync,
+            "tc32_apps": verified_tc32,
+        }
+
+    raise ValueError(f"Unsupported E2E SafeGuard orchestrate mode: {mode!r}")
+
+
+# call screening methods (E2E)
+def orchestrate_call_screening_e2e(
+    page,
+    request,
+    *,
+    action: str,
+    component_name: str | None = None,
+    policy_name: str = "dev",
+    temp_name: str | None = None,
+    sync_timeout_s: int = 180,
+    poll_interval_s: int = 10,
+    call_wait_timeout_s: int = 120,
+    call_prompt_interval_s: int = 5,
+) -> dict[str, Any]:
+    """Single E2E Call Screening orchestrator backing TC-71..TC-75 E2E tests."""
+    if action == "default_incoming_tc73":
+        target_name, web_default_rule = orchestrate_call_screening_web(
+            page,
+            action="default_incoming_tc73",
+            temp_name=temp_name,
+        )
+        allure.attach(
+            f"Temporary Component: {target_name}\nDefault Web Rule: {web_default_rule}",
+            name="Web Call Screening TC-73 Default Rule",
+            attachment_type=allure.attachment_type.TEXT,
+        )
+        scout_page = request.getfixturevalue("scout_page")
+        device_result = orchestrate_call_screening_device(scout_page, "default_incoming_tc73")
+        allure.attach(
+            f"Device TC-73 Result: {device_result}",
+            name="Device Call Screening TC-73 Default Rule",
+            attachment_type=allure.attachment_type.TEXT,
+        )
+        return {
+            "component": target_name,
+            "web_default": web_default_rule,
+            "device_result": device_result,
+        }
+
+    comp_name, web_output = orchestrate_call_screening_web(
+        page,
+        action=action,
+        component_name=component_name,
+    )
+    allure.attach(
+        f"Component: {comp_name}\nWeb Result: {web_output}",
+        name=f"Web Call Screening ({action})",
+        attachment_type=allure.attachment_type.TEXT,
+    )
+    scout_page, web_version, synced_name, synced_version = sync_policy_and_verify_device_version(
+        page,
+        request,
+        component_name=comp_name,
+        policy_name=policy_name,
+        component_type="Security",
+        sync_timeout_s=sync_timeout_s,
+        poll_interval_s=poll_interval_s,
+    )
+
+    if action == "incoming_tc71":
+        tc71_result = orchestrate_call_screening_device(scout_page, "incoming_tc71")
+        rules_result = orchestrate_call_screening_device(scout_page, "incoming_rules_tc72")
+        return {
+            "component": comp_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "web_output": web_output,
+            "tc71_result": tc71_result,
+            "rules_result": rules_result,
+        }
+
+    if action == "incoming_rules_popup_tc72":
+        rules_result = orchestrate_call_screening_device(scout_page, "incoming_rules_tc72")
+        return {
+            "component": comp_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "web_output": web_output,
+            "rules_result": rules_result,
+        }
+
+    if action == "incoming_allow_contacts_tc74":
+        device_cfg = orchestrate_call_screening_device(scout_page, "incoming_allow_contacts_tc74")
+        reject_result = orchestrate_call_screening_device(
+            scout_page,
+            "wait_auto_reject_tc74",
+            wait_timeout_s=call_wait_timeout_s,
+            prompt_interval_s=call_prompt_interval_s,
+        )
+        return {
+            "component": comp_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "web_output": web_output,
+            "device_cfg": device_cfg,
+            "reject_result": reject_result,
+        }
+
+    if action == "outgoing_tc75":
+        device_result = orchestrate_call_screening_device(scout_page, "outgoing_tc75")
+        return {
+            "component": comp_name,
+            "policy": synced_name,
+            "web_version": web_version,
+            "device_version": synced_version,
+            "web_output": web_output,
+            "device_result": device_result,
+        }
+
+    raise ValueError(f"Unsupported E2E Call Screening orchestrate action: {action!r}")

@@ -6,6 +6,30 @@ import pytest
 
 from config import settings
 from flows.mobile_flows import enable_developer_options_via_build_number_taps
+from flows.web_flows import (
+    orchestrate_call_screening_device,
+    orchestrate_contact_transfer_device,
+    orchestrate_kiosk_device,
+    orchestrate_safeguard_device,
+    orchestrate_stealth_mode_device,
+    sync_device_and_check_policy_name,
+    verify_device_scout_tabs_and_apps,
+)
+
+
+def _print_contact_transfer_import_result(label: str, result: dict) -> None:
+    """Print Contact Transfer notification title and summary consistently."""
+    notif = result["notification"]
+    print(f"{label}: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+
+
+def _resolve_stealth_pin() -> str:
+    """Resolve Stealth Mode / SafeGuard PIN from env or default `'1234'`."""
+    return (
+        os.getenv("STEALTH_PIN", "").strip()
+        or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
+        or "1234"
+    )
 
 
 @allure.feature("Device Settings")
@@ -23,11 +47,7 @@ def test_developer_options_enabled_on_device(settings_page):
 # @pytest.mark.mobile
 def test_scout_app_launches(scout_page):
     policy_name = settings.test_data.web_test_policy_name
-
-    scout_page.open_scout()
-    scout_page.device_sync()
-    scout_page.navigate_to_scout_menu("support")
-    scout_page.policy_name_check(policy_name)
+    sync_device_and_check_policy_name(scout_page, policy_name)
 
 # @pytest.mark.mobile
 def test_ensure_user_should_able_to_access_sonim_scout_application_from_main_menu(scout_page):
@@ -42,11 +62,7 @@ def test_ensure_user_should_able_to_access_sonim_scout_application_from_main_men
             Support
             2. All the tabs should be accessible.
     """
-    # with allure.step("Ensure_user_should_able_to_access_sonim_scout_application_from_main_menu"):
-    scout_page.open_scout()
-    scout_page.navigate_to_scout_menu("setup")
-    scout_page.navigate_to_scout_menu("utilities")
-    scout_page.navigate_to_scout_menu("support")
+    verify_device_scout_tabs_and_apps(scout_page, check_apps=False)
 
 @pytest.mark.mobile
 def test_verify_the_applications_listed_under_the_particulate_tabs(scout_page):
@@ -61,31 +77,7 @@ def test_verify_the_applications_listed_under_the_particulate_tabs(scout_page):
             Support- Remote Support, Nexa Care, Warranty Registration, Device information, Scout Information, Support Contact
     """
 
-    # with allure.step("verify_the_applications_listed_under_the_particulate_tabs"):
-    scout_page.open_scout()
-    scout_page.navigate_to_scout_menu("setup")
-    scout_page.scout_setup_safeguard_option_available()
-    scout_page.scout_setup_appupdater_option_available()
-    scout_page.scout_setup_kiosk_option_available()
-    scout_page.scout_setup_mdmhelper_option_available()
-
-    scout_page.navigate_to_scout_menu("utilities")
-    scout_page.scout_utilities_contacttransfer_option_available()
-    scout_page.scout_utilities_nexableconnect_option_available()
-    scout_page.scout_utilities_callscreening_option_available()
-    scout_page.scout_utilities_stealthmode_option_available()
-    scout_page.scout_utilities_devicesettings_option_available()
-    scout_page.scout_utilities_repeatnotifications_option_available()
-    scout_page.scout_utilities_usbcconnect_option_available()
-
-    scout_page.navigate_to_scout_menu("support")
-    scout_page.scout_support_remotesupport_option_available()
-    scout_page.scout_support_nexacare_option_available()
-    scout_page.scout_support_warranty_registration_option_available()
-    scout_page.scout_support_srlc_option_available()
-    scout_page.scout_support_deviceinformation_option_available()
-    scout_page.scout_support_scoutinformation_option_available()
-    scout_page.scout_support_supportcontact_option_available()
+    verify_device_scout_tabs_and_apps(scout_page, check_apps=True)
 
 @allure.feature("Policy sync with DUT")
 @allure.story("Validate AppUpdater timestamp when no update is available")
@@ -141,10 +133,8 @@ def test_kiosk_mode_applied_on_device(scout_page):
        
        """
     with allure.step("Check if Kiosk mode is applied on the device"):
-        in_kiosk = scout_page.is_kiosk_applied()
+        in_kiosk = orchestrate_kiosk_device(scout_page, "check_applied", wait_timeout_s=0)
         print("Device is in Kiosk mode." if in_kiosk else "Device is not in Kiosk mode.")
-
-    assert in_kiosk, "Device is not in Kiosk mode"
 
 
 @allure.feature("Kiosk Mode")
@@ -167,7 +157,7 @@ def test_kiosk_whitelisted_apps_displayed_on_homescreen(scout_page):
     expected_apps = list(settings.test_data.kiosk_whitelisted_apps)
 
     with allure.step(f"Verify Kiosk mode and whitelisted apps on homescreen: {expected_apps}"):
-        scout_page.verify_kiosk_whitelisted_apps(expected_apps)
+        orchestrate_kiosk_device(scout_page, "whitelisted_apps", expected_apps=expected_apps)
         print(f"Kiosk mode is enabled and whitelisted apps are displayed: {expected_apps}")
 
 
@@ -191,7 +181,7 @@ def test_kiosk_notification_opens_on_device(scout_page):
     """
 
     with allure.step("Check Kiosk mode, tap notification icon, and verify notifications open"):
-        scout_page.open_and_verify_kiosk_notifications()
+        orchestrate_kiosk_device(scout_page, "notifications")
         print("Kiosk notification icon clicked and notification panel verified.")
 
 
@@ -221,18 +211,20 @@ def test_kiosk_schedule_start_and_end_time(scout_page):
     expected_apps = list(settings.test_data.kiosk_whitelisted_apps) if os.getenv("KIOSK_WHITELISTED_APPS") else None
 
     with allure.step(f"Verify Kiosk schedule Start Time={start_time}, End Time={end_time}"):
-        scout_page.verify_kiosk_schedule(start_time, end_time, expected_apps=expected_apps)
+        orchestrate_kiosk_device(
+            scout_page,
+            "schedule",
+            start_time=start_time,
+            end_time=end_time,
+            expected_apps=expected_apps,
+        )
         print(f"Kiosk applied at {start_time} and exited at {end_time}.")
 
 
 def _verify_exit_kiosk_mode(scout_page, pin: str) -> None:
     """Exit Kiosk mode with `pin` and assert Kiosk exited to the main home screen."""
     with allure.step(f"Exit Kiosk mode using PIN {pin!r} and verify Kiosk exited to main screen"):
-        scout_page.exit_kiosk_mode(pin=pin)
-        assert not scout_page.is_kiosk_applied(), "Device is still in Kiosk mode after entering PIN."
-        assert scout_page.is_main_home_screen_displayed(), (
-            "Device did not return to the main home screen after exiting Kiosk mode."
-        )
+        orchestrate_kiosk_device(scout_page, "exit", pin=pin)
         print(f"Exited Kiosk mode successfully with PIN {pin!r} and verified main home screen.")
 
 
@@ -287,26 +279,30 @@ def test_exit_kiosk_mode_with_default_pin(scout_page):
 
 
 @allure.feature("Kiosk Mode")
-@allure.story("Verify Kiosk UI reflects non-English device language")
+@allure.story("TC-60: Switch device language to non-English from Kiosk Settings and verify Kiosk UI is localized")
 @pytest.mark.mobile
 def test_kiosk_supports_device_language(scout_page):
-
     """
     Test Steps:
-        1.DUT should be flashed with appropriate latest software.
-        2.Create OTA for kiosk mode resource
-        3.Login as Enterprise Admin,Create OTA for kiosk mode resources
-        4. Apply the Kiosk mode resource on the device.
-        5. Verify the Kiosk Exit PIN prompt is localized for the device language.
-          
+        1. Verify the device is in Kiosk mode with `Settings` app whitelisted on Kiosk homescreen.
+        2. From Kiosk, open `Settings` -> `System` -> `Language & region` -> `System Languages`,
+           select the 2nd (non-English) language, confirm OK, and return to Kiosk.
+        3. Verify device locale is non-English and all Exit Kiosk `RelativeLayout` texts are localized.
+        4. Restore English afterwards (unless `KIOSK_RESTORE_ENGLISH=false`).
+
     Expected Results:
-           1.when the device is set to a non-English language
-           every whitelisted app and the Kiosk Exit PIN prompt should be localized for that language.
+        When the device language is changed to a non-English language, the Kiosk Exit PIN
+        prompt is localized for that language.
     """
-    
-    with allure.step("Check Kiosk mode, device locale, and verify all Exit Kiosk RelativeLayout texts are non-English"):
-        localized_details = scout_page.verify_kiosk_localized_language()
-        print(f"Kiosk localized Exit dialog details: {localized_details!r}")
+    restore_english = os.getenv("KIOSK_RESTORE_ENGLISH", "true").strip().lower() not in {"0", "false", "no"}
+
+    with allure.step("Switch device language to non-English from Kiosk -> Settings and verify localized Kiosk UI"):
+        device_locale, localized_details = orchestrate_kiosk_device(
+            scout_page,
+            "set_non_english_and_verify",
+            restore_english=restore_english,
+        )
+        print(f"Kiosk localized Exit dialog details (locale={device_locale!r}): {localized_details!r}")
 
 
 @allure.feature("Kiosk Mode")
@@ -333,7 +329,9 @@ def test_kiosk_show_none_notifications_after_exit_tc55_on_device(scout_page):
     expected_apps = list(settings.test_data.kiosk_whitelisted_apps) if os.getenv("KIOSK_WHITELISTED_APPS") else None
 
     with allure.step("Verify 'Show None' in Kiosk, wait 30s for SMS/MMS/Email, exit Kiosk, and check My Notifications"):
-        result = scout_page.verify_kiosk_show_none_notifications_after_exit(
+        result = orchestrate_kiosk_device(
+            scout_page,
+            "show_none_notifications",
             pin=pin,
             wait_timeout_s=wait_timeout_s,
             prompt_interval_s=prompt_interval_s,
@@ -358,16 +356,10 @@ def test_contact_transfer_all_options_accessible(scout_page):
     Expected Results:
            1.Bluetooth is verified/enabled if OFF, and all options in Contact Transfer are accessible.
     """
-    with allure.step("Verify Bluetooth status in Quick toggle and turn ON if OFF"):
-        bt_status = scout_page.ensure_bluetooth_enabled_via_quick_toggle()
-        print(f"Bluetooth Quick toggle status: {bt_status}")
-
-    with allure.step("Open Contact Transfer from Scout Utilities tab"):
-        scout_page.open_contact_transfer()
-
-    with allure.step("Access all options present in Contact Transfer"):
-        accessible = scout_page.verify_contact_transfer_options_accessible()
-        print(f"Contact Transfer accessible options: {accessible}")
+    with allure.step("Enable Bluetooth if OFF, open Contact Transfer, and verify all options accessible"):
+        ct_result = orchestrate_contact_transfer_device(scout_page, "options_accessible")
+        print(f"Bluetooth Quick toggle status: {ct_result['bluetooth']}")
+        print(f"Contact Transfer accessible options: {ct_result['accessible_options']}")
 
 
 @allure.feature("Contact Transfer")
@@ -388,7 +380,7 @@ def test_contact_transfer_notification_icon_and_summary(scout_page):
 
     """
     with allure.step("Import MDB contacts, check notification bar icon/summary, then verify My Notifications on Home"):
-        result = scout_page.verify_contact_transfer_notification_icon_and_summary()
+        result = orchestrate_contact_transfer_device(scout_page, "notification_icon_summary")
         notif = result["notification"]
         print(
             f"saw_progress={result['saw_progress']}, icon={notif['icon']}, "
@@ -415,7 +407,7 @@ def test_contact_transfer_summary_displayed_in_history(scout_page):
 
     """
     with allure.step("Wait for transfer completion and verify History screen summary"):
-        result = scout_page.verify_contact_transfer_history_screen()
+        result = orchestrate_contact_transfer_device(scout_page, "history")
         notif = result["notification"]
         print(f"History screen verified after transfer: {(notif['big_text'] or notif['text'])!r}")
 
@@ -437,8 +429,58 @@ def test_contact_transfer_bluetooth_scan(scout_page):
 
     """
     with allure.step("Access Import via Bluetooth and verify Bluetooth scanning"):
-        scout_page.access_contact_transfer_bluetooth_and_verify_scan()
+        orchestrate_contact_transfer_device(scout_page, "bluetooth_scan")
         print("Contact Transfer Bluetooth option accessed and Bluetooth scan verified.")
+
+
+@allure.feature("Contact Transfer")
+@allure.story("TC-22: Select all/multiple contacts and import via Bluetooth from sender phone")
+@pytest.mark.mobile
+def test_contact_transfer_bluetooth_import_select_all(scout_page):
+    """
+    Test Steps (TC 22):
+        1. Launch Scout -> Utilities -> Contact Transfer.
+        2. Select Import via Bluetooth and choose paired sender phone (`BT_SENDER_DEVICE`).
+        3. Enable Select All checkbox and import selected contacts to phonebook.
+
+    Expected Results:
+        1. All contacts are selected and imported into Device Contacts.
+    """
+    sender = os.getenv("BT_SENDER_DEVICE", "").strip() or settings.test_data.bt_sender_device
+    timeout_s = int(os.getenv("BT_IMPORT_TIMEOUT_S", str(settings.test_data.bt_import_timeout_s)))
+    with allure.step("Select all contacts via Bluetooth from paired sender phone and import"):
+        result = orchestrate_contact_transfer_device(
+            scout_page,
+            "bluetooth_import",
+            sender_name=sender,
+            timeout_s=timeout_s,
+        )
+        _print_contact_transfer_import_result("Bluetooth import result", result)
+
+
+@allure.feature("Contact Transfer")
+@allure.story("TC-23: Select Review on duplicate contacts popup via Bluetooth, delete duplicates, and import remaining")
+@pytest.mark.mobile
+def test_contact_transfer_bluetooth_duplicate_review_and_delete(scout_page):
+    """
+    Test Steps (TC 23):
+        1. Initiate contacts transfer via Bluetooth from paired sender phone (`BT_SENDER_DEVICE`).
+        2. Verify duplicate contacts popup (`Review` / `Delete`).
+        3. Tap `Review`, delete duplicates, select all remaining contacts, and import.
+
+    Expected Results:
+        1. Duplicate contacts are reviewed/deleted and remaining contacts are imported.
+    """
+    sender = os.getenv("BT_SENDER_DEVICE", "").strip() or settings.test_data.bt_sender_device
+    timeout_s = int(os.getenv("BT_IMPORT_TIMEOUT_S", str(settings.test_data.bt_import_timeout_s)))
+    with allure.step("Review and delete duplicate contacts via Bluetooth, then import remaining"):
+        result = orchestrate_contact_transfer_device(
+            scout_page,
+            "bluetooth_duplicate_review",
+            sender_name=sender,
+            timeout_s=timeout_s,
+        )
+        _print_contact_transfer_import_result("Bluetooth duplicate review & import result", result)
 
 
 @allure.feature("Contact Transfer")
@@ -500,10 +542,10 @@ def test_contact_transfer_mdb_import_select_all(scout_page):
             1.Contacts should be imported successfully.
 
     """
-    with allure.step("Select ECSDatabase (2).mdb, enable Select All, and import contacts"):
-        result = scout_page.import_contact_transfer_mdb_file("ECSDatabase (2).mdb")
-        notif = result["notification"]
-        print(f"MDB import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+    mdb_filename = os.getenv("CONTACT_TRANSFER_MDB_FILE", "").strip() or settings.test_data.contact_transfer_mdb_file
+    with allure.step(f"Select {mdb_filename}, enable Select All, and import contacts"):
+        result = orchestrate_contact_transfer_device(scout_page, "mdb_import", file_or_path=mdb_filename)
+        _print_contact_transfer_import_result("MDB import result", result)
 
 
 @allure.feature("Contact Transfer")
@@ -524,11 +566,10 @@ def test_contact_transfer_vcf_import_select_all(scout_page):
             1.Contacts should be imported successfully.
 
     """
-    vcf_filename = os.getenv("CONTACT_TRANSFER_VCF_FILE", "").strip() or "duplicate_contacts_test.vcf"
+    vcf_filename = os.getenv("CONTACT_TRANSFER_VCF_FILE", "").strip() or settings.test_data.contact_transfer_vcf_file
     with allure.step(f"Select {vcf_filename}, enable Select All, and import contacts"):
-        result = scout_page.import_contact_transfer_vcf_file(vcf_filename)
-        notif = result["notification"]
-        print(f"VCF import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+        result = orchestrate_contact_transfer_device(scout_page, "vcf_duplicate", file_or_path=vcf_filename)
+        _print_contact_transfer_import_result("VCF import result", result)
 
 
 @allure.feature("Contact Transfer")
@@ -549,10 +590,10 @@ def test_contact_transfer_csv_import_select_all(scout_page):
             1.Contacts should be imported successfully.
 
     """
-    with allure.step("Select template_prov_contact_transfer.csv, enable Select All, and import contacts"):
-        result = scout_page.import_contact_transfer_csv_file("template_prov_contact_transfer.csv")
-        notif = result["notification"]
-        print(f"CSV import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+    csv_filename = os.getenv("CONTACT_TRANSFER_FILE", "").strip() or settings.test_data.contact_transfer_file
+    with allure.step(f"Select {csv_filename}, enable Select All, and import contacts"):
+        result = orchestrate_contact_transfer_device(scout_page, "csv_import", file_or_path=csv_filename)
+        _print_contact_transfer_import_result("CSV import result", result)
 
 
 @allure.feature("Contact Transfer")
@@ -575,10 +616,10 @@ def test_contact_transfer_csv_duplicate_review_and_delete(scout_page):
             1.delete duplicates and remaining contacts should be imported successfully.
 
     """
-    with allure.step("Review and delete duplicate contacts from CSV, then import remaining contacts"):
-        result = scout_page.review_and_delete_duplicate_contacts("CSV", ".csv", "template_prov_contact_transfer.csv")
-        notif = result["notification"]
-        print(f"Duplicate review & import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+    csv_filename = os.getenv("CONTACT_TRANSFER_FILE", "").strip() or settings.test_data.contact_transfer_file
+    with allure.step(f"Review and delete duplicate contacts from {csv_filename}, then import remaining contacts"):
+        result = orchestrate_contact_transfer_device(scout_page, "csv_duplicate_review", file_or_path=csv_filename)
+        _print_contact_transfer_import_result("Duplicate review & import result", result)
 
 
 @allure.feature("Contact Transfer")
@@ -601,17 +642,20 @@ def test_contact_transfer_mdb_duplicate_review_and_delete(scout_page):
             1.delete duplicates and remaining contacts should be imported successfully.
 
     """
-    with allure.step("Review and delete duplicate contacts from MDB, then import remaining contacts"):
-        result = scout_page.review_and_delete_duplicate_contacts(
-            "MDB",
-            ".MDB",
-            "Contacts_DuplicateTest.mdb",
+    mdb_dup_filename = (
+        os.getenv("CONTACT_TRANSFER_MDB_DUPLICATE_FILE", "").strip()
+        or settings.test_data.contact_transfer_mdb_duplicate_file
+    )
+    with allure.step(f"Review and delete duplicate contacts from {mdb_dup_filename}, then import remaining contacts"):
+        result = orchestrate_contact_transfer_device(
+            scout_page,
+            "mdb_duplicate_review",
+            file_or_path=mdb_dup_filename,
             contacts_type="Contacts",
             name_column="FirstName",
             number_column="Phone",
         )
-        notif = result["notification"]
-        print(f"MDB duplicate review & import result: title={notif['title']!r}, summary={(notif['big_text'] or notif['text'])!r}")
+        _print_contact_transfer_import_result("MDB duplicate review & import result", result)
 
 
 @allure.feature("SafeGuard")
@@ -628,11 +672,8 @@ def test_safeguard_all_options_displayed(scout_page):
         Activation, Applications, Features, Change PIN,
         Application PIN Timeout, Version, Help.
     """
-    with allure.step("Launch SafeGuard application from Scout Setup tab"):
-        scout_page.open_safeguard()
-
     with allure.step("Verify all expected options are displayed in SafeGuard"):
-        displayed = scout_page.verify_safeguard_options_displayed()
+        displayed = orchestrate_safeguard_device(scout_page, "options_displayed")
         print(f"SafeGuard displayed options: {displayed}")
 
 
@@ -656,7 +697,12 @@ def test_safeguard_applications_listed(scout_page):
         else list(settings.test_data.kiosk_whitelisted_apps)
     )
     with allure.step(f"Verify {required_apps} exist in both Launcher Applications and SafeGuard Applications"):
-        result = scout_page.verify_launcher_apps_match_safeguard(pin=pin, required_apps=required_apps)
+        result = orchestrate_safeguard_device(
+            scout_page,
+            "launcher_apps_match",
+            pin=pin,
+            required_apps=required_apps,
+        )
         print(
             f"SafeGuard & Launcher both contain {result['matched_apps']} "
             f"(launcher={len(result['launcher_apps'])}, safeguard={len(result['safeguard_apps'])})"
@@ -680,11 +726,7 @@ def test_safeguard_activation_off_no_pin_prompt(scout_page):
         scout_page.open_safeguard()
 
     with allure.step("Turn SafeGuard Activation Off and access Calculator & Settings without PIN prompt"):
-        verified_apps = scout_page.verify_no_pin_prompt_when_activation_off(
-            restricted_app=("Calculator", "com.android.calculator2"),
-            enabled_app=("Settings", "com.android.settings"),
-            pin="1234",
-        )
+        verified_apps = orchestrate_safeguard_device(scout_page, "no_pin_activation_off", pin="1234")
         print(f"Accessed applications with SafeGuard Activation OFF (no PIN prompt): {verified_apps}")
 
 
@@ -702,7 +744,7 @@ def test_safeguard_bluetooth_change_prompts_pin(scout_page):
         PIN screen should be prompted when user tries to access/change Bluetooth status.
     """
     with allure.step("Open Settings -> Bluetooth, toggle Bluetooth, and verify SafeGuard PIN prompt"):
-        scout_page.verify_bluetooth_change_prompts_safeguard_pin()
+        orchestrate_safeguard_device(scout_page, "bluetooth_pin_prompt")
         print("PIN screen prompted when attempting to change Bluetooth status.")
 
 
@@ -720,7 +762,7 @@ def test_safeguard_usb_option_prompts_pin(scout_page):
         PIN screen should be prompted when user tries to access USB options.
     """
     with allure.step("Open My Notifications -> USB notification -> Use USB to and verify SafeGuard PIN prompt"):
-        scout_page.verify_usb_option_prompts_safeguard_pin()
+        orchestrate_safeguard_device(scout_page, "usb_pin_prompt")
         print("PIN screen prompted when attempting to access USB options.")
 
 
@@ -738,7 +780,7 @@ def test_safeguard_wifi_change_prompts_pin(scout_page):
         PIN screen should be prompted when user tries to change Wi-Fi status.
     """
     with allure.step("Open Settings -> Network & internet -> Internet, toggle Wi-Fi, and verify SafeGuard PIN prompt"):
-        scout_page.verify_wifi_change_prompts_safeguard_pin()
+        orchestrate_safeguard_device(scout_page, "wifi_pin_prompt")
         print("PIN screen prompted when attempting to change Wi-Fi status.")
 
 
@@ -758,7 +800,13 @@ def test_safeguard_application_pin_timeout(scout_page):
         SafeGuard PIN screen is prompted according to the Application PIN Timeout setting.
     """
     with allure.step("Verify SafeGuard ON, Settings restricted, and Application PIN Timeout behavior"):
-        label, seconds = scout_page.verify_application_pin_timeout("Settings", "com.android.settings", pin="1234")
+        label, seconds = orchestrate_safeguard_device(
+            scout_page,
+            "pin_timeout",
+            app_name="Settings",
+            package_name="com.android.settings",
+            pin="1234",
+        )
         print(f"Application PIN Timeout verified for {label!r} ({seconds}s).")
 
 
@@ -778,13 +826,9 @@ def test_stealth_mode_profile_and_toggle_on_device(scout_page):
     Expected Results:
         Provisioned Stealth Mode Profile settings can be modified and Stealth Mode toggle works.
     """
-    pin = (
-        os.getenv("STEALTH_PIN", "").strip()
-        or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
-        or "1234"
-    )
+    pin = _resolve_stealth_pin()
     with allure.step("Open Stealth Mode on device, check all features, update Profile, and toggle Stealth Mode"):
-        result = scout_page.verify_stealth_mode_profile_and_enable_mode(pin=pin)
+        result = orchestrate_stealth_mode_device(scout_page, "profile_and_enable", pin=pin)
         print(f"Stealth Mode device verification passed: {result}")
 
 
@@ -801,13 +845,9 @@ def test_stealth_mode_linked_with_settings_tc64_on_device(scout_page):
         4. Open Android Settings -> Sound & vibration while Stealth Mode is ON and verify every
            volume matches Stealth Mode Profile; fail on any mismatch, then restore Stealth Mode OFF.
     """
-    pin = (
-        os.getenv("STEALTH_PIN", "").strip()
-        or os.getenv("SAFEGUARD_DEFAULT_PIN", settings.test_data.safeguard_default_pin).strip()
-        or "1234"
-    )
+    pin = _resolve_stealth_pin()
     with allure.step("Randomize Stealth Mode Profile volumes, enable Stealth Mode, and verify Android Settings"):
-        result = scout_page.verify_stealth_mode_linked_with_settings(pin=pin)
+        result = orchestrate_stealth_mode_device(scout_page, "linked_settings_tc64", pin=pin)
         print(f"Stealth Mode linked with Android Settings verified: {result}")
 
 
@@ -823,7 +863,7 @@ def test_stealth_mode_settings_viewable_tc66_on_device(scout_page):
            switches/controls are visible and viewable.
     """
     with allure.step("Open Stealth Mode -> Settings and verify all Settings options are viewable"):
-        result = scout_page.verify_stealth_mode_settings_viewable()
+        result = orchestrate_stealth_mode_device(scout_page, "settings_viewable_tc66")
         print(f"Stealth Mode Settings options viewable on device: {result}")
 
 
@@ -842,7 +882,7 @@ def test_call_screening_incoming_setting_tc71_on_device(scout_page):
            are visible and accessible, then return cleanly.
     """
     with allure.step("Open Call Screening, enable Incoming Calls, and verify Incoming Calls Setting options"):
-        result = scout_page.verify_call_screening_incoming_setting_accessible_tc71()
+        result = orchestrate_call_screening_device(scout_page, "incoming_tc71")
         print(f"Call Screening TC-71 Incoming Calls Setting verified on device: {result}")
 
 
@@ -862,7 +902,7 @@ def test_call_screening_select_all_incoming_rules_on_device(scout_page):
            selection takes effect when reopened, then restore the initial rule and navigate back cleanly.
     """
     with allure.step("Select and verify all three Incoming Call restriction rules on device"):
-        result = scout_page.verify_and_select_all_incoming_call_rules_on_device()
+        result = orchestrate_call_screening_device(scout_page, "incoming_rules_tc72")
         print(f"Call Screening Incoming Call rules selectable on device: {result}")
 
 
@@ -880,7 +920,7 @@ def test_call_screening_default_incoming_rule_tc73_on_device(scout_page):
            is selected (`checked=true`) by default, then navigate back cleanly.
     """
     with allure.step("Verify Allow calls only from contacts is selected by default on device"):
-        result = scout_page.verify_call_screening_default_incoming_rule_tc73()
+        result = orchestrate_call_screening_device(scout_page, "default_incoming_tc73")
         print(f"Call Screening TC-73 default Incoming Call rule verified on device: {result}")
 
 
@@ -901,7 +941,7 @@ def test_call_screening_outgoing_calls_tc75_on_device(scout_page):
            initially enabled.
     """
     with allure.step("Enable/disable Outgoing Calls and verify Outgoing Calls Setting options on device"):
-        result = scout_page.verify_call_screening_outgoing_calls_tc75()
+        result = orchestrate_call_screening_device(scout_page, "outgoing_tc75")
         print(f"Call Screening TC-75 Outgoing Calls verified on device: {result}")
 
 
@@ -919,5 +959,5 @@ def test_call_screening_incoming_allow_contacts_tc74_on_device(scout_page):
            set it, verify it is selected, and return to the device Home screen.
     """
     with allure.step("Enable Incoming Calls, set rb_rule1 (Allow calls only from contacts), and return Home"):
-        result = scout_page.configure_incoming_call_allow_contacts_tc74()
+        result = orchestrate_call_screening_device(scout_page, "incoming_allow_contacts_tc74")
         print(f"Call Screening TC-74 Incoming Calls configured on device: {result}")

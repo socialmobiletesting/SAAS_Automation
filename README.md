@@ -53,6 +53,123 @@ allure generate reports/allure-results -o reports/allure-report --open
 Set-Location 'D:\Kisonim\Test-auto\SAAS_Automation'
 $env:MOBILE_PLATFORM_VERSION = (adb shell getprop ro.build.version.release).Trim()
 
+"ENV File Config (.env): BASE_URL, PORTAL_USERNAME, PORTAL_PASSWORD, POLICY_NAME, GENERAL_COMPONENT_NAME, KIOSK_COMPONENT_NAME, SECURITY_COMPONENT_NAME, and CONTACT_TRANSFER_* files are loaded automatically from .env so you can run pytest directly without typing credentials in commands."
+
+====== Clean Commands (Reading URL / Password / Components / Files from .env) ======
+
+"Run ALL Contact Transfer tests (Web + E2E + Mobile) using .env"
+pytest -k contact_transfer -q -s
+
+"Run Contact Transfer E2E tests (with automatic Web component reset & Policy Version check) using .env"
+pytest tests/e2e/test_web_to_mobile_config_sync.py -k contact_transfer -q -s
+
+"Run Contact Transfer Web tests using .env"
+pytest tests/web/test_webapp.py -k contact_transfer -q -s
+
+"Run Contact Transfer Device tests using .env"
+pytest tests/mobile/test_device_settings_validation.py -k contact_transfer -q -s
+
+"Run individual Contact Transfer test cases one by one using .env:"
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_all_options_accessible_e2e -q -s
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_notification_icon_and_summary_e2e -q -s
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_summary_displayed_in_history_e2e -q -s
+pytest tests/mobile/test_device_settings_validation.py::test_contact_transfer_bluetooth_scan -q -s
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_vcf_e2e -q -s
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_vcf_duplicate_e2e -q -s
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_mdb_e2e -q -s
+pytest tests/mobile/test_device_settings_validation.py::test_contact_transfer_mdb_duplicate_review_and_delete -q -s
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_csv_e2e -q -s
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_csv_duplicate_review_delete_e2e -q -s
+
+"Run Kiosk / Call Screening / Safe Guard / Stealth Mode using .env"
+pytest -k "kiosk and not show_none and not schedule" -q -s
+pytest -k "call_screening and not allow_contacts" -q -s
+pytest -k safeguard -q -s
+pytest tests/mobile/test_device_settings_validation.py -k stealth_mode -q -s
+
+
+
+====== One-Shot Kiosk Suites ======
+
+"All Kiosk Web tests in one shot (7 tests)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:KIOSK_START_TIME="11:15"; $env:KIOSK_END_TIME="11:17"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k kiosk -q -s
+
+"All Kiosk E2E tests in one shot (8 tests: Web -> Policy sync -> Device; TC-55 waits 45s for manual SMS/Email)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:KIOSK_RESTORE_ENGLISH="true"; $env:KIOSK_NOTIFICATION_WAIT_S="45"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k kiosk -q -s
+
+"Unattended Kiosk E2E tests in one shot (excludes TC-55 manual SMS wait & TC-56/57 schedule wait)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:KIOSK_RESTORE_ENGLISH="true"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k "kiosk and not show_none and not schedule" -q -s
+
+"All Kiosk Device-only tests in one shot (note: device-only tests do not push server changes, so Show Notifications ON vs Show None and Exit Kiosk tests require matching device state)"
+$env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; pytest tests/mobile/test_device_settings_validation.py -k kiosk -q -s
+
+"All 23 Kiosk tests (Web + E2E + Mobile) in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:KIOSK_RESTORE_ENGLISH="true"; $env:KIOSK_NOTIFICATION_WAIT_S="45"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest -k kiosk -q -s
+
+
+
+====== One-Shot Call Screening Suites ======
+
+"All Call Screening E2E tests in one shot (5 tests: TC-71..TC-75; TC-74 waits CALL_WAIT_TIMEOUT_S for live MT call)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:CALL_WAIT_TIMEOUT_S="120"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k call_screening -q -s
+
+"Hands-off Call Screening E2E tests (4 tests, excluding TC-74 live MT call wait)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k "call_screening and not allow_contacts" -q -s
+
+"All Call Screening Web tests in one shot (5 tests)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k call_screening -q -s
+
+"All Call Screening Device-only tests in one shot (5 tests)"
+pytest tests/mobile/test_device_settings_validation.py -k call_screening -q -s
+
+"All 15 Call Screening tests (Web + E2E + Mobile) in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:CALL_WAIT_TIMEOUT_S="120"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest -k call_screening -q -s
+
+
+
+====== One-Shot Contact Transfer Suites ======
+
+"All Contact Transfer E2E tests in one shot (8 tests)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k contact_transfer -q -s
+
+"All Contact Transfer Web tests in one shot (2 tests)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k contact_transfer -q -s
+
+"All Contact Transfer Device-only tests in one shot (11 tests)"
+pytest tests/mobile/test_device_settings_validation.py -k contact_transfer -q -s
+
+"All 21 Contact Transfer tests (Web + E2E + Mobile) in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest -k contact_transfer -q -s
+
+
+
+====== One-Shot App Updater Suites ======
+
+"App Updater Device-only test (1 test: Check for updates & refresh Last Checked timestamp)"
+pytest tests/mobile/test_device_settings_validation.py -k app_updater -q -s
+
+"All App Updater tests (Device + E2E, 2 tests)"
+pytest -k "app_updater or app_updates" -q -s
+
+
+
+====== One-Shot Safe Guard & Stealth Mode Suites ======
+
+"All Safe Guard Web tests in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k safeguard -q -s
+
+"All Safe Guard Device-only tests in one shot"
+$env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; pytest tests/mobile/test_device_settings_validation.py -k safeguard -q -s
+
+"All Safe Guard E2E tests in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k safeguard -q -s
+
+"All Stealth Mode Web tests in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k stealth_mode -q -s
+
+"All Stealth Mode Device-only tests in one shot"
+pytest tests/mobile/test_device_settings_validation.py -k stealth_mode -q -s
+
 
 
 ====== web tests ======
@@ -92,24 +209,19 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 
 --- Contact Transfer (Web) ---
 
-"Contact Transfer: Verify all upload options are accessible and upload/select file on General component via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/web/test_webapp.py::test_contact_transfer_upload_web -q -s
+# Reads BASE_URL, PORTAL_USERNAME, PORTAL_PASSWORD, GENERAL_COMPONENT_NAME, and CONTACT_TRANSFER_FILE(S) from SAAS_Automation/.env
 
-"Contact Transfer: Upload CSV file (template_prov_contact_transfer.csv) via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/web/test_webapp.py::test_contact_transfer_upload_web -q -s
+"Contact Transfer: Verify all upload options are accessible and upload/select file on General component via Web (and reset)"
+pytest tests/web/test_webapp.py::test_contact_transfer_upload_web -q -s
 
+"Contact Transfer: Upload VCF file with duplicate contacts via Web (and reset)"
+$env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; pytest tests/web/test_webapp.py::test_contact_transfer_upload_web -q -s
 
-"Contact Transfer: Upload VCF file with duplicate contacts via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/web/test_webapp.py::test_contact_transfer_upload_web -q -s
+"Contact Transfer: Re-upload multiple contact files (CSV & VCF) and click Update twice via Web (and reset)"
+$env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\mvgos_aman_1 (2) 5.vcf"; pytest tests/web/test_webapp.py::test_contact_transfer_reupload_and_update_web -q -s
 
-"Contact Transfer: Upload CSV template file (template_prov_contact_transfer.csv) via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/web/test_webapp.py::test_contact_transfer_upload_web -q -s
-
-"Contact Transfer: Re-upload multiple contact files (CSV & VCF) and click Update twice via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\mvgos_aman_1 (2) 5.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/web/test_webapp.py::test_contact_transfer_reupload_and_update_web -q -s
-
-"Contact Transfer: Re-upload CSV & VCF duplicate contact files and click Update twice via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/web/test_webapp.py::test_contact_transfer_reupload_and_update_web -q -s
+"Contact Transfer: Re-upload CSV & VCF duplicate contact files and click Update twice via Web (and reset)"
+pytest tests/web/test_webapp.py::test_contact_transfer_reupload_and_update_web -q -s
 
 
 --- Safe Guard & Factory Reset (Web) ---
@@ -210,29 +322,33 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "E2E Kiosk Show None (TC 55): Ensure Show Notifications is OFF on Web, sync Policy Version, verify hidden in Kiosk, wait for SMS/MMS/Email, exit Kiosk, and verify notifications shown"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:POLICY_NAME="dev"; $env:KIOSK_NOTIFICATION_WAIT_S="45"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_kiosk_show_none_notifications_after_exit_tc55_e2e -q -s
 
-"E2E Contact Transfer: Verify all Contact Transfer options on General component (Web), enable Bluetooth if OFF, and verify all Contact Transfer options on device"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_all_options_accessible_e2e -q -s
+# Note: Contact Transfer E2E tests automatically read BASE_URL, PORTAL_USERNAME, PORTAL_PASSWORD,
+# POLICY_NAME, GENERAL_COMPONENT_NAME, and CONTACT_TRANSFER_* files from SAAS_Automation/.env,
+# restore Web & device state after each run, and return the device to the Homescreen.
 
-"E2E Contact Transfer Notifications: Upload Contact Transfer CSV on General component (Web), import on device, and verify notification icon & 'Completed contact import' in My Notifications"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_notification_icon_and_summary_e2e -q -s
+"E2E Contact Transfer (TC 18): Verify all Contact Transfer options on General component (Web), sync Policy Version, verify all options on device, and reset"
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_all_options_accessible_e2e -q -s
 
-"E2E Contact Transfer History Summary: Upload Contact Transfer CSV on General component (Web), import on device, and verify import summary in History screen"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_summary_displayed_in_history_e2e -q -s
+"E2E Contact Transfer Notifications (TC 19): Upload Contact Transfer CSV on Web, sync Policy Version, import on device, verify notification icon & 'Completed contact import', reset & return Home"
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_notification_icon_and_summary_e2e -q -s
 
-"E2E Contact Transfer VCF: Upload mvgos_aman_1 (2) 5.vcf on General component (Web), import all contacts via VCF on device, and verify all contacts transferred"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\mvgos_aman_1 (2) 5.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_vcf_e2e -q -s
+"E2E Contact Transfer History Summary (TC 20): Upload Contact Transfer CSV on Web, sync Policy Version, import on device, verify History summary, reset & return Home"
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_summary_displayed_in_history_e2e -q -s
 
-"E2E Contact Transfer Duplicate VCF: Upload duplicate_contacts_test.vcf on General component (Web), deduplicate & import on device, and verify all contacts transferred"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_vcf_duplicate_e2e -q -s
+"E2E Contact Transfer VCF: Upload mvgos_aman_1 (2) 5.vcf on Web, sync Policy Version, import all contacts via VCF on device, verify Contacts, reset & return Home"
+$env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\mvgos_aman_1 (2) 5.vcf"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_vcf_e2e -q -s
 
-"E2E Contact Transfer MDB (Device only - no Web): Access Import via MDB, choose ECSDatabase (2).mdb from storage, enable Select All & import, verify History summary, open Contacts from Home, and verify all contacts transferred"
+"E2E Contact Transfer Duplicate VCF: Upload duplicate_contacts_test.vcf on Web, sync Policy Version, deduplicate & import on device, verify Contacts, reset & return Home"
+$env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_vcf_duplicate_e2e -q -s
+
+"E2E Contact Transfer MDB (Device only - no Web): Access Import via MDB, choose ECSDatabase (2).mdb, enable Select All & import, verify History & Contacts, and return Home"
 pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_mdb_e2e -q -s
 
-"E2E Contact Transfer CSV (TC 28): Import all CSV contacts on device, verify History layout & Contacts from Home, upload CSV on Web, and re-verify contacts on device"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_csv_e2e -q -s
+"E2E Contact Transfer CSV: Import all CSV contacts on device, verify History & Contacts, upload CSV on Web, sync Policy Version, re-verify Contacts, reset & return Home"
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_csv_e2e -q -s
 
-"E2E Contact Transfer Duplicate CSV (TC 29): Review & delete CSV duplicates on device, verify History layout & Contacts from Home, sequentially upload CSV & VCF with Update on Web, and re-verify contacts on device"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_csv_duplicate_review_delete_e2e -q -s
+"E2E Contact Transfer Duplicate CSV: Review & delete CSV duplicates on device, verify History & Contacts, upload CSV & VCF on Web, sync Policy Version, re-verify Contacts, reset & return Home"
+pytest tests/e2e/test_web_to_mobile_config_sync.py::test_contact_transfer_csv_duplicate_review_delete_e2e -q -s
 
 "E2E Safe Guard (TC 30): Create temporary Security component & verify all Safe Guard options on Web, clean up component, and verify all 7 SafeGuard menu options on device"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/e2e/test_web_to_mobile_config_sync.py::test_safeguard_all_options_e2e -q -s
@@ -308,6 +424,20 @@ pytest tests/mobile/test_device_settings_validation.py::test_kiosk_supports_devi
 
 --- Contact Transfer (Device) ---
 
+"Push CSV, MDB, and VCF Contact Transfer files to device Download folder (/storage/emulated/0/Download/)"
+Set-Location 'D:\Kisonim\Test-auto\SAAS_Automation'
+
+# CSV files
+adb push "template_prov_contact_transfer.csv" /storage/emulated/0/Download/
+adb push "nchrc_jdbyytt_contacts_dup_v4 (3) 5.csv" /storage/emulated/0/Download/
+
+# MDB file
+adb push "ECSDatabase (2).mdb" /storage/emulated/0/Download/
+
+# VCF files
+adb push "mvgos_aman_1 (2) 5.vcf" /storage/emulated/0/Download/
+adb push "duplicate_contacts_test.vcf" /storage/emulated/0/Download/
+
 "Contact Transfer: Verify all Contact Transfer options are accessible on device"
 pytest tests/mobile/test_device_settings_validation.py::test_contact_transfer_all_options_accessible -q -s
 
@@ -319,6 +449,12 @@ pytest tests/mobile/test_device_settings_validation.py::test_contact_transfer_su
 
 "Contact Transfer: Verify Bluetooth scan option works in Contact Transfer on device"
 pytest tests/mobile/test_device_settings_validation.py::test_contact_transfer_bluetooth_scan -q -s
+
+"Contact Transfer (TC 22): Select all contacts and import via Bluetooth from paired sender phone on device"
+pytest tests/mobile/test_device_settings_validation.py::test_contact_transfer_bluetooth_import_select_all -q -s
+
+"Contact Transfer (TC 23): Review and delete duplicate contacts via Bluetooth from paired sender phone on device"
+pytest tests/mobile/test_device_settings_validation.py::test_contact_transfer_bluetooth_duplicate_review_and_delete -q -s
 
 "Contact Transfer: Verify VCF file storage navigation on device"
 pytest tests/mobile/test_device_settings_validation.py::test_contact_transfer_vcf_storage_navigation -q -s

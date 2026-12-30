@@ -23,8 +23,22 @@ import pytest
 from config import settings
 from mobile.adb_helpers import AdbClient, get_connected_device_id
 from flows.mobile_flows import assert_developer_options_and_usb_debugging_enabled, enable_developer_options_via_build_number_taps
-from flows.web_flows import create_and_open_security_component, navigate_to_feature_phone_devices, create_policy_and_assign_security_component, navigate_devices_dashboard_search_serial_number, open_policy_applications_for_edit
-from pages.components.sidebar_menu import SidebarMenu
+from flows.web_flows import (
+    create_and_open_security_component,
+    create_policy_and_assign_security_component,
+    navigate_devices_dashboard_search_serial_number,
+    navigate_to_feature_phone_devices,
+    open_policies_page,
+    open_policy_applications_for_edit,
+    orchestrate_call_screening_e2e,
+    orchestrate_contact_transfer_e2e,
+    orchestrate_kiosk_e2e,
+    orchestrate_safeguard_e2e,
+    orchestrate_safeguard_web,
+    resolve_security_component_and_policy_args,
+    sync_device_and_check_policy_name,
+    verify_device_scout_tabs_and_apps,
+)
 from pages.policies_page import PoliciesPage
 from pages.components.policy_components_page import PolicyComponentsPage
 
@@ -50,10 +64,7 @@ def test_check_policy_version_matches(logged_in_page, scout_page):
                 navigate_devices_dashboard_search_serial_number(logged_in_page, device_serial_number, policy_name)
 
         with allure.step("Policy name check in scout information"):
-                scout_page.open_scout()
-                scout_page.device_sync()
-                scout_page.navigate_to_scout_menu("support")
-                scout_page.policy_name_check(policy_name)
+                sync_device_and_check_policy_name(scout_page, policy_name)
 
 @allure.feature("Policy sync with DUT")
 @allure.story("Security Component — Developer Options enabled & verify in DUT")
@@ -71,10 +82,7 @@ def test_ensure_user_should_able_to_access_sonim_scout_application_from_main_men
                 2. All the tabs should be accessible.
         """
         with allure.step("Ensure_user_should_able_to_access_sonim_scout_application_from_main_menu"):
-                scout_page.open_scout()
-                scout_page.navigate_to_scout_menu("setup")
-                scout_page.navigate_to_scout_menu("utilities")
-                scout_page.navigate_to_scout_menu("support")
+                verify_device_scout_tabs_and_apps(scout_page, check_apps=False)
 
 @allure.feature("Policy sync with DUT")
 @allure.story("Security Component — Developer Options enabled & verify in DUT")
@@ -91,30 +99,7 @@ def test_verify_the_applications_listed_under_the_particulate_tabs(scout_page):
         """
 
         with allure.step("verify_the_applications_listed_under_the_particulate_tabs"):
-                scout_page.open_scout()
-                scout_page.navigate_to_scout_menu("setup")
-                scout_page.scout_setup_safeguard_option_available()
-                scout_page.scout_setup_appupdater_option_available()
-                scout_page.scout_setup_kiosk_option_available()
-                scout_page.scout_setup_mdmhelper_option_available()
-
-                scout_page.navigate_to_scout_menu("utilities")
-                scout_page.scout_utilities_contacttransfer_option_available()
-                scout_page.scout_utilities_nexableconnect_option_available()
-                scout_page.scout_utilities_callscreening_option_available()
-                scout_page.scout_utilities_stealthmode_option_available()
-                scout_page.scout_utilities_devicesettings_option_available()
-                scout_page.scout_utilities_repeatnotifications_option_available()
-                scout_page.scout_utilities_usbcconnect_option_available()
-
-                scout_page.navigate_to_scout_menu("support")
-                scout_page.scout_support_remotesupport_option_available()
-                scout_page.scout_support_nexacare_option_available()
-                scout_page.scout_support_warranty_registration_option_available()
-                scout_page.scout_support_srlc_option_available()
-                scout_page.scout_support_deviceinformation_option_available()
-                scout_page.scout_support_scoutinformation_option_available()
-                scout_page.scout_support_supportcontact_option_available()
+                verify_device_scout_tabs_and_apps(scout_page, check_apps=True)
 
 @allure.feature("Policy sync with DUT")
 @allure.story("To verify the Silent upgrade field for App updates")
@@ -133,79 +118,6 @@ def test_to_verify_the_silent_upgrade_field_for_app_updates(scout_page):
 
         with allure.step("The App should upgrade silently in the device"):
                 scout_page.open_scout()
-
-
-def _sync_kiosk_policy_with_device(
-        logged_in_page,
-        request,
-        *,
-        target_name: str,
-        policy_name: str,
-        sync_timeout_s: int,
-        poll_interval_s: int,
-        attachment_text: str,
-        attachment_name: str,
-) -> tuple[object, str, str, str]:
-        """Update Policy on Web, verify Kiosk component attachment, and wait for SCOUT version sync."""
-        SidebarMenu(logged_in_page).open_policies()
-        policies_page = PoliciesPage(logged_in_page).verify_loaded()
-        policies_page.refresh_policy_version(
-                policy_name=policy_name,
-                kiosk_component_name=target_name,
-        )
-        policies_page.verify_kiosk_component_attached(policy_name, target_name)
-        SidebarMenu(logged_in_page).open_policies()
-        policies_page = PoliciesPage(logged_in_page).verify_loaded()
-        web_version = policies_page.get_policy_version(policy_name)
-        allure.attach(
-                f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n{attachment_text}",
-                name=attachment_name,
-                attachment_type=allure.attachment_type.TEXT,
-        )
-
-        with allure.step("3. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
-                scout_page = request.getfixturevalue("scout_page")
-                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
-                        expected_policy_name=policy_name,
-                        expected_policy_version=web_version,
-                        timeout_s=sync_timeout_s,
-                        poll_interval_s=poll_interval_s,
-                )
-        return scout_page, web_version, synced_name, synced_version
-
-
-def _sync_policy_and_exit_kiosk_e2e(
-        logged_in_page,
-        request,
-        *,
-        target_name: str,
-        policy_name: str,
-        exit_pin: str,
-        sync_timeout_s: int,
-        poll_interval_s: int,
-        pin_label: str,
-) -> tuple[str, str, str, bool]:
-        """Update Policy on Web, wait for SCOUT Information version sync, verify Kiosk, and exit with `exit_pin`."""
-        scout_page, web_version, synced_name, synced_version = _sync_kiosk_policy_with_device(
-                logged_in_page,
-                request,
-                target_name=target_name,
-                policy_name=policy_name,
-                sync_timeout_s=sync_timeout_s,
-                poll_interval_s=poll_interval_s,
-                attachment_text=f"{pin_label}: {exit_pin}",
-                attachment_name="Web Kiosk Exit PIN & Policy Version",
-        )
-
-        with allure.step("4-5. Device: Verify Kiosk applied, enter Exit PIN, and verify Kiosk exited to main screen"):
-                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
-                scout_page.exit_kiosk_mode(pin=exit_pin)
-                assert not scout_page.is_kiosk_applied(), "Device is still in Kiosk mode after entering Exit PIN."
-                assert scout_page.is_main_home_screen_displayed(), (
-                        "Device did not return to the main home screen after exiting Kiosk mode."
-                )
-
-        return web_version, synced_name, synced_version, in_kiosk
 
 
 @allure.feature("Kiosk Mode")
@@ -236,36 +148,21 @@ def test_kiosk_exit_with_pin(logged_in_page, request) -> None:
         sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
         poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
 
-        with allure.step("1-2. Web: Check current Exit PIN, ensure Kiosk ON with default PIN (1234), and verify"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name, old_pin, saved_pin = components_page.set_default_kiosk_exit_pin(
-                        pin=exit_pin,
-                        name=component_name,
-                        enable_kiosk_if_off=True,
-                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
-                        disable_schedule_if_on=True,
-                )
-                if old_pin == saved_pin:
-                        print(f"Web Kiosk Exit PIN on {target_name!r} was already default {saved_pin!r}.")
-                else:
-                        print(f"Web Kiosk Exit PIN on {target_name!r} updated to default: {old_pin!r} -> {saved_pin!r}")
-
-        web_version, synced_name, synced_version, in_kiosk = _sync_policy_and_exit_kiosk_e2e(
+        result = orchestrate_kiosk_e2e(
                 logged_in_page,
                 request,
-                target_name=target_name,
+                action="exit_default_pin",
+                component_name=component_name,
                 policy_name=policy_name,
-                exit_pin=saved_pin,
+                pin=exit_pin,
                 sync_timeout_s=sync_timeout_s,
                 poll_interval_s=poll_interval_s,
-                pin_label="Default Exit PIN",
         )
         print(
-                f"E2E Kiosk Default Exit PIN PASSED: component={target_name!r}, policy={synced_name!r}, "
-                f"web_version={web_version!r}, device_version={synced_version!r}, "
-                f"was_in_kiosk={in_kiosk}, pin_change={old_pin!r}->{saved_pin!r}"
+                f"E2E Kiosk Default Exit PIN PASSED: component={result['component']!r}, "
+                f"policy={result['policy']!r}, web_version={result['web_version']!r}, "
+                f"device_version={result['device_version']!r}, was_in_kiosk={result['in_kiosk']}, "
+                f"pin_change={result['old_pin']!r}->{result['exit_pin']!r}"
         )
 
 
@@ -291,34 +188,20 @@ def test_kiosk_exit_with_random_pin(logged_in_page, request) -> None:
         sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
         poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
 
-        with allure.step("1-2. Web: Enable Kiosk if OFF, set random Exit PIN, update Policy, and read Policy Version"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name, old_pin, new_pin = components_page.set_random_kiosk_exit_pin(
-                        name=component_name,
-                        enable_kiosk_if_off=True,
-                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
-                        disable_schedule_if_on=True,
-                )
-                print(
-                        f"Web Kiosk Exit PIN changed randomly on {target_name!r}: {old_pin!r} -> {new_pin!r}"
-                )
-
-        web_version, synced_name, synced_version, in_kiosk = _sync_policy_and_exit_kiosk_e2e(
+        result = orchestrate_kiosk_e2e(
                 logged_in_page,
                 request,
-                target_name=target_name,
+                action="exit_random_pin",
+                component_name=component_name,
                 policy_name=policy_name,
-                exit_pin=new_pin,
                 sync_timeout_s=sync_timeout_s,
                 poll_interval_s=poll_interval_s,
-                pin_label="Random Exit PIN",
         )
         print(
-                f"E2E Kiosk Random Exit PIN PASSED: component={target_name!r}, policy={synced_name!r}, "
-                f"web_version={web_version!r}, device_version={synced_version!r}, "
-                f"was_in_kiosk={in_kiosk}, pin_change={old_pin!r}->{new_pin!r}"
+                f"E2E Kiosk Random Exit PIN PASSED: component={result['component']!r}, "
+                f"policy={result['policy']!r}, web_version={result['web_version']!r}, "
+                f"device_version={result['device_version']!r}, was_in_kiosk={result['in_kiosk']}, "
+                f"pin_change={result['old_pin']!r}->{result['exit_pin']!r}"
         )
 
 
@@ -354,62 +237,24 @@ def test_kiosk_device_language_localization(logged_in_page, request) -> None:
         poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
         restore_english = os.getenv("KIOSK_RESTORE_ENGLISH", "").strip().lower() in {"1", "true", "yes"}
 
-        with allure.step("1-2. Web: Ensure Kiosk is ON with Settings whitelisted, update Policy, and read Version"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name = components_page.ensure_kiosk_whitelisted_apps(
-                        whitelisted_apps=whitelisted_apps,
-                        name=component_name,
-                        enable_kiosk_if_off=True,
-                        pin=pin,
-                )
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                policies_page.refresh_policy_version(
-                        policy_name=policy_name,
-                        kiosk_component_name=target_name,
-                )
-                policies_page.verify_kiosk_component_attached(policy_name, target_name)
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                web_version = policies_page.get_policy_version(policy_name)
-                allure.attach(
-                        f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n"
-                        f"Whitelisted Apps: {whitelisted_apps}",
-                        name="Web Kiosk Component Config",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        with allure.step("3. Device: Sync Policy Version on SCOUT Information and verify Kiosk is active"):
-                scout_page = request.getfixturevalue("scout_page")
-                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
-                        expected_policy_name=policy_name,
-                        expected_policy_version=web_version,
-                        timeout_s=sync_timeout_s,
-                        poll_interval_s=poll_interval_s,
-                )
-                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
-
-        with allure.step("4-5. Device: Change language via Kiosk -> Settings -> System -> Languages and verify localized Kiosk"):
-                try:
-                        device_locale, localized_details = scout_page.set_non_english_language_from_kiosk_and_verify()
-                finally:
-                        if restore_english:
-                                scout_page._select_system_language_from_kiosk(
-                                        scout_page.settings_first_language_xpath,
-                                        "English (restore)",
-                                )
-                allure.attach(
-                        f"Device Locale: {device_locale}\nLocalized Exit Dialog: {localized_details}",
-                        name="Device Kiosk Localization",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E Kiosk Localization PASSED: component={target_name!r}, policy={synced_name!r}, "
-                        f"web_version={web_version!r}, device_version={synced_version!r}, "
-                        f"was_in_kiosk={in_kiosk}, device_locale={device_locale!r}, details={localized_details!r}"
-                )
+        result = orchestrate_kiosk_e2e(
+                logged_in_page,
+                request,
+                action="language_localization",
+                component_name=component_name,
+                policy_name=policy_name,
+                pin=pin,
+                whitelisted_apps=whitelisted_apps,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+                restore_english=restore_english,
+        )
+        print(
+                f"E2E Kiosk Localization PASSED: component={result['component']!r}, "
+                f"policy={result['policy']!r}, web_version={result['web_version']!r}, "
+                f"device_version={result['device_version']!r}, was_in_kiosk={result['in_kiosk']}, "
+                f"device_locale={result['device_locale']!r}, details={result['localized_details']!r}"
+        )
 
 
 @allure.feature("Kiosk Mode")
@@ -455,55 +300,23 @@ def test_kiosk_schedule_auto_enable_disable(logged_in_page, request) -> None:
         sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
         poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
 
-        with allure.step("1-2. Web: Enable Kiosk & Schedule if OFF, set Start/End times, update Policy, and read Version"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name = components_page.set_kiosk_schedule_times(
-                        start_time=start_time,
-                        end_time=end_time,
-                        name=component_name,
-                        enable_kiosk_if_off=True,
-                        pin=pin,
-                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
-                )
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                policies_page.refresh_policy_version(
-                        policy_name=policy_name,
-                        kiosk_component_name=target_name,
-                )
-                policies_page.verify_kiosk_component_attached(policy_name, target_name)
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                web_version = policies_page.get_policy_version(policy_name)
-                allure.attach(
-                        f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n"
-                        f"Start Time: {start_time}\nEnd Time: {end_time}",
-                        name="Web Kiosk Schedule & Policy Version",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        with allure.step("3. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
-                scout_page = request.getfixturevalue("scout_page")
-                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
-                        expected_policy_name=policy_name,
-                        expected_policy_version=web_version,
-                        timeout_s=sync_timeout_s,
-                        poll_interval_s=poll_interval_s,
-                )
-
-        with allure.step("4. Device: Wait for Start Time -> verify Kiosk enabled; wait for End Time -> verify Kiosk ended"):
-                scout_page.verify_kiosk_schedule(
-                        start_time=start_time,
-                        end_time=end_time,
-                        grace_s=60,
-                )
-                print(
-                        f"E2E Kiosk Schedule PASSED: component={target_name!r}, policy={synced_name!r}, "
-                        f"web_version={web_version!r}, device_version={synced_version!r}, "
-                        f"start={start_time}, end={end_time}"
-                )
+        result = orchestrate_kiosk_e2e(
+                logged_in_page,
+                request,
+                action="schedule",
+                component_name=component_name,
+                policy_name=policy_name,
+                pin=pin,
+                start_time=start_time,
+                end_time=end_time,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+        )
+        print(
+                f"E2E Kiosk Schedule PASSED: component={result['component']!r}, "
+                f"policy={result['policy']!r}, web_version={result['web_version']!r}, "
+                f"device_version={result['device_version']!r}, start={start_time}, end={end_time}"
+        )
 
 
 @allure.feature("Kiosk Mode")
@@ -535,53 +348,27 @@ def test_kiosk_notifications_e2e(logged_in_page, request) -> None:
         sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
         poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
 
-        with allure.step("1-3. Web: Ensure Kiosk & Show Notifications ON, update component & Policy, read Version"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name = components_page.enable_kiosk_show_notifications(
-                        name=component_name,
-                        enable_kiosk_if_off=True,
-                        pin=pin,
-                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
-                )
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                policies_page.refresh_policy_version(
-                        policy_name=policy_name,
-                        kiosk_component_name=target_name,
-                )
-                policies_page.verify_kiosk_component_attached(policy_name, target_name)
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                web_version = policies_page.get_policy_version(policy_name)
-                allure.attach(
-                        f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\nShow Notifications: ON",
-                        name="Web Kiosk Notifications & Policy Version",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        with allure.step("4. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
-                scout_page = request.getfixturevalue("scout_page")
-                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
-                        expected_policy_name=policy_name,
-                        expected_policy_version=web_version,
-                        timeout_s=sync_timeout_s,
-                        poll_interval_s=poll_interval_s,
-                )
-
-        with allure.step("5-6. Device: Verify Kiosk is active and Kiosk notification icon opens notifications"):
-                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
-                scout_page.open_and_verify_kiosk_notifications()
-                print(
-                        f"E2E Kiosk Notifications PASSED: component={target_name!r}, policy={synced_name!r}, "
-                        f"web_version={web_version!r}, device_version={synced_version!r}, "
-                        f"in_kiosk={in_kiosk}, notifications_opened=True"
-                )
+        result = orchestrate_kiosk_e2e(
+                logged_in_page,
+                request,
+                action="notifications_on",
+                component_name=component_name,
+                policy_name=policy_name,
+                pin=pin,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+        )
+        print(
+                f"E2E Kiosk Notifications PASSED: component={result['component']!r}, "
+                f"policy={result['policy']!r}, web_version={result['web_version']!r}, "
+                f"device_version={result['device_version']!r}, in_kiosk={result['in_kiosk']}, "
+                f"notifications_opened=True"
+        )
 
 
 @allure.feature("Kiosk Mode")
 @allure.story("Kiosk mode enabled and whitelisted applications displayed on device Homescreen")
+@pytest.mark.e2e
 def test_kiosk_whitelisted_apps_e2e(logged_in_page, request) -> None:
         """
         E2E:
@@ -609,55 +396,28 @@ def test_kiosk_whitelisted_apps_e2e(logged_in_page, request) -> None:
         sync_timeout_s = int(os.getenv("KIOSK_SYNC_TIMEOUT_S", "180"))
         poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
 
-        with allure.step("1-2. Web: Ensure Kiosk ON, add whitelisted apps, update Policy, and read Policy Version"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name = components_page.ensure_kiosk_whitelisted_apps(
-                        whitelisted_apps=whitelisted_apps,
-                        name=component_name,
-                        always_update=True,
-                        enable_kiosk_if_off=True,
-                        pin=pin,
-                )
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                policies_page.refresh_policy_version(
-                        policy_name=policy_name,
-                        kiosk_component_name=target_name,
-                )
-                policies_page.verify_kiosk_component_attached(policy_name, target_name)
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                web_version = policies_page.get_policy_version(policy_name)
-                allure.attach(
-                        f"Component: {target_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n"
-                        f"Whitelisted Apps: {list(whitelisted_apps)}",
-                        name="Web Kiosk Whitelisted Apps & Policy Version",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        with allure.step("3. Device: Wait up to 3 min (poll 10s) for SCOUT Information Policy Name & Version match"):
-                scout_page = request.getfixturevalue("scout_page")
-                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
-                        expected_policy_name=policy_name,
-                        expected_policy_version=web_version,
-                        timeout_s=sync_timeout_s,
-                        poll_interval_s=poll_interval_s,
-                )
-
-        with allure.step("4. Device: Verify Kiosk mode is applied and all whitelisted apps appear on Homescreen"):
-                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
-                scout_page.verify_kiosk_whitelisted_apps(list(whitelisted_apps))
-                print(
-                        f"E2E Kiosk Whitelisted Apps PASSED: component={target_name!r}, policy={synced_name!r}, "
-                        f"web_version={web_version!r}, device_version={synced_version!r}, "
-                        f"in_kiosk={in_kiosk}, apps={list(whitelisted_apps)}"
-                )
+        result = orchestrate_kiosk_e2e(
+                logged_in_page,
+                request,
+                action="whitelisted_apps",
+                component_name=component_name,
+                policy_name=policy_name,
+                pin=pin,
+                whitelisted_apps=whitelisted_apps,
+                always_update=True,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
+        )
+        print(
+                f"E2E Kiosk Whitelisted Apps PASSED: component={result['component']!r}, "
+                f"policy={result['policy']!r}, web_version={result['web_version']!r}, "
+                f"device_version={result['device_version']!r}, in_kiosk={result['in_kiosk']}, "
+                f"apps={result['apps']}"
+        )
 
 
-def _run_contact_transfer_web_upload(logged_in_page) -> tuple[str, str]:
-        """Verify Contact Transfer options on General component and upload/select `CONTACT_TRANSFER_FILE`."""
+def _resolve_contact_transfer_args(file_or_path: str | None = None) -> tuple[str | None, str | None]:
+        """Resolve Contact Transfer component name and file path from environment/config."""
         target_component = (
                 os.getenv("GENERAL_COMPONENT_NAME", "").strip()
                 or os.getenv("COMPONENT_NAME", "").strip()
@@ -665,23 +425,23 @@ def _run_contact_transfer_web_upload(logged_in_page) -> tuple[str, str]:
                 or None
         )
         contact_file = (
-                os.getenv("CONTACT_TRANSFER_FILE", "").strip()
+                file_or_path
+                or os.getenv("CONTACT_TRANSFER_FILE", "").strip()
                 or settings.test_data.contact_transfer_file
                 or None
         )
-        navigate_to_feature_phone_devices(logged_in_page)
-        SidebarMenu(logged_in_page).open_policy_components()
-        components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-        comp_name, selected_file = components_page.verify_and_upload_contact_transfer_file(
-                name=target_component,
-                file_or_path=contact_file,
-        )
-        allure.attach(
-                f"Component: {comp_name}\nSelected/Uploaded File: {selected_file}",
-                name="Web Contact Transfer Verification",
-                attachment_type=allure.attachment_type.TEXT,
-        )
-        return comp_name, selected_file
+        return target_component, contact_file
+
+
+class _ProxyRequest:
+        """Minimal pytest request wrapper returning pre-initialized fixtures when available."""
+
+        def __init__(self, request, **overrides):
+                self._request = request
+                self._overrides = overrides
+
+        def getfixturevalue(self, name: str):
+                return self._overrides[name] if name in self._overrides else self._request.getfixturevalue(name)
 
 
 @allure.feature("Contact Transfer")
@@ -698,23 +458,18 @@ def test_contact_transfer_all_options_accessible_e2e(logged_in_page, request) ->
                Scout -> Utilities -> Contact Transfer, and verify all options (`Bluetooth`,
                `VCF`, `MDB`, `CSV`) are accessible on the device.
         """
-        with allure.step("1. Web: Verify Contact Transfer options accessible and upload/select file on General component"):
-                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
-
-        with allure.step("2. Device: Ensure Bluetooth is ON in Quick toggle and verify all Contact Transfer options"):
-                scout_page = request.getfixturevalue("scout_page")
-                bt_status = scout_page.ensure_bluetooth_enabled_via_quick_toggle()
-                scout_page.open_contact_transfer()
-                accessible = scout_page.verify_contact_transfer_options_accessible()
-                allure.attach(
-                        f"Bluetooth Quick toggle: {bt_status}\nAccessible options: {accessible}",
-                        name="Device Contact Transfer Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E Contact Transfer verified: component={comp_name!r}, file={selected_file!r}, "
-                        f"bluetooth={bt_status}, device_options={accessible}"
-                )
+        target_component, contact_file = _resolve_contact_transfer_args()
+        res = orchestrate_contact_transfer_e2e(
+                logged_in_page,
+                request,
+                action="options_accessible",
+                component_name=target_component,
+                file_or_path=contact_file,
+        )
+        print(
+                f"E2E Contact Transfer verified: component={res['component']!r}, "
+                f"file={res['selected_file']!r}, device={res['device_result']}"
+        )
 
 
 def _attach_and_log_contact_transfer_result(
@@ -753,19 +508,21 @@ def test_contact_transfer_notification_icon_and_summary_e2e(logged_in_page, requ
                notification icon & summary notification, return Home, open `My Notifications`,
                and verify `'Completed contact import'` is displayed.
         """
-        with allure.step("1. Web: Verify Contact Transfer options and upload/select file on General component"):
-                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
-
-        with allure.step("2. Device: Import contacts and verify notification bar icon & summary in My Notifications"):
-                scout_page = request.getfixturevalue("scout_page")
-                result = scout_page.verify_contact_transfer_notification_icon_and_summary()
-                _attach_and_log_contact_transfer_result(
-                        comp_name,
-                        selected_file,
-                        result,
-                        label="E2E Contact Transfer notification verified",
-                        attach_name="Device Contact Transfer Notification Verification",
-                )
+        target_component, contact_file = _resolve_contact_transfer_args()
+        res = orchestrate_contact_transfer_e2e(
+                logged_in_page,
+                request,
+                action="notification_icon_summary",
+                component_name=target_component,
+                file_or_path=contact_file,
+        )
+        _attach_and_log_contact_transfer_result(
+                res["component"],
+                res["selected_file"],
+                res["device_result"],
+                label="E2E Contact Transfer notification verified",
+                attach_name="Device Contact Transfer Notification Verification",
+        )
 
 
 @allure.feature("Contact Transfer")
@@ -781,19 +538,21 @@ def test_contact_transfer_summary_displayed_in_history_e2e(logged_in_page, reque
                and verify the transferred contacts summary is displayed in the History screen
                (`container`, `importedlayout`, `done_bar`).
         """
-        with allure.step("1. Web: Verify Contact Transfer options and upload/select file on General component"):
-                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
-
-        with allure.step("2. Device: Import contacts and verify summary displayed in History screen"):
-                scout_page = request.getfixturevalue("scout_page")
-                result = scout_page.verify_contact_transfer_history_screen()
-                _attach_and_log_contact_transfer_result(
-                        comp_name,
-                        selected_file,
-                        result,
-                        label="E2E Contact Transfer History summary verified",
-                        attach_name="Device Contact Transfer History Verification",
-                )
+        target_component, contact_file = _resolve_contact_transfer_args()
+        res = orchestrate_contact_transfer_e2e(
+                logged_in_page,
+                request,
+                action="history",
+                component_name=target_component,
+                file_or_path=contact_file,
+        )
+        _attach_and_log_contact_transfer_result(
+                res["component"],
+                res["selected_file"],
+                res["device_result"],
+                label="E2E Contact Transfer History summary verified",
+                attach_name="Device Contact Transfer History Verification",
+        )
 
 
 def _run_contact_transfer_vcf_e2e(
@@ -807,27 +566,31 @@ def _run_contact_transfer_vcf_e2e(
         default_vcf = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), "..", "..", default_filename)
         )
-        contact_file = (
-                os.getenv("CONTACT_TRANSFER_FILE", "").strip()
-                or settings.test_data.contact_transfer_file
-                or default_vcf
+        configured = os.getenv("CONTACT_TRANSFER_FILE", "").strip() or settings.test_data.contact_transfer_file
+        if (
+                configured
+                and configured.lower().endswith(".vcf")
+                and ("duplicate" not in default_filename.lower() or "duplicate" in configured.lower())
+        ):
+                contact_file = configured
+        else:
+                contact_file = default_vcf
+
+        target_component, _ = _resolve_contact_transfer_args()
+        res = orchestrate_contact_transfer_e2e(
+                logged_in_page,
+                request,
+                action="vcf_verify",
+                component_name=target_component,
+                file_or_path=contact_file,
         )
-        if not os.getenv("CONTACT_TRANSFER_FILE", "").strip() and os.path.isfile(default_vcf):
-                os.environ["CONTACT_TRANSFER_FILE"] = default_vcf
-
-        with allure.step("1. Web: Verify Contact Transfer options and upload VCF file on General component"):
-                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
-
-        with allure.step("2. Device: Import VCF contacts via Select All and verify all contacts transferred"):
-                scout_page = request.getfixturevalue("scout_page")
-                result = scout_page.verify_vcf_contacts_transferred_on_device(contact_file)
-                _attach_and_log_contact_transfer_result(
-                        comp_name,
-                        selected_file,
-                        result,
-                        label=label,
-                        attach_name=attach_name,
-                )
+        _attach_and_log_contact_transfer_result(
+                res["component"],
+                res["selected_file"],
+                res["device_result"],
+                label=label,
+                attach_name=attach_name,
+        )
 
 
 @allure.feature("Contact Transfer")
@@ -890,15 +653,19 @@ def test_contact_transfer_mdb_e2e(scout_page) -> None:
         """
         mdb_filename = os.getenv("CONTACT_TRANSFER_MDB_FILE", "").strip() or "ECSDatabase (2).mdb"
 
-        with allure.step("Import MDB contacts via Select All, verify summary, open Contacts from Home, and verify all contacts"):
-                result = scout_page.verify_mdb_contacts_transferred_in_contacts_app(filename=mdb_filename)
-                _attach_and_log_contact_transfer_result(
-                        "device-only",
-                        mdb_filename,
-                        result,
-                        label="E2E Contact Transfer MDB verified",
-                        attach_name="Device Contact Transfer MDB Verification",
-                )
+        res = orchestrate_contact_transfer_e2e(
+                None,
+                type("_Req", (), {"getfixturevalue": staticmethod(lambda _name: scout_page)})(),
+                action="mdb_only",
+                file_or_path=mdb_filename,
+        )
+        _attach_and_log_contact_transfer_result(
+                res["component"],
+                res["selected_file"],
+                res["device_result"],
+                label="E2E Contact Transfer MDB verified",
+                attach_name="Device Contact Transfer MDB Verification",
+        )
 
 
 @allure.feature("Contact Transfer")
@@ -919,34 +686,24 @@ def test_contact_transfer_csv_e2e(scout_page, request) -> None:
         default_csv = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), "..", "..", "template_prov_contact_transfer.csv")
         )
-        contact_file = (
-                os.getenv("CONTACT_TRANSFER_FILE", "").strip()
-                or settings.test_data.contact_transfer_file
-                or default_csv
+        configured = os.getenv("CONTACT_TRANSFER_FILE", "").strip() or settings.test_data.contact_transfer_file
+        contact_file = configured if configured and configured.lower().endswith(".csv") else default_csv
+
+        target_component, _ = _resolve_contact_transfer_args()
+        res = orchestrate_contact_transfer_e2e(
+                None,
+                _ProxyRequest(request, scout_page=scout_page),
+                action="csv_device_then_web",
+                component_name=target_component,
+                file_or_path=contact_file,
         )
-        if not os.getenv("CONTACT_TRANSFER_FILE", "").strip() and os.path.isfile(default_csv):
-                os.environ["CONTACT_TRANSFER_FILE"] = default_csv
-
-        with allure.step("1. Device: Import CSV contacts via Select All, verify History layout, open Contacts from Home, and verify all"):
-                result = scout_page.verify_csv_contacts_transferred_in_contacts_app(contact_file)
-                expected_names, expected_numbers = result["expected_contacts"]
-
-        with allure.step("2. Web: Verify Contact Transfer options and upload CSV file on General component"):
-                logged_in_page = request.getfixturevalue("logged_in_page")
-                comp_name, selected_file = _run_contact_transfer_web_upload(logged_in_page)
-
-        with allure.step("3. Device re-check: Verify all CSV contacts remain present on device Contacts app"):
-                recheck = scout_page.assert_expected_contacts_on_device(
-                        expected_names, expected_numbers, os.path.basename(contact_file)
-                )
-                result["post_web_contacts_recheck"] = recheck
-                _attach_and_log_contact_transfer_result(
-                        comp_name,
-                        selected_file,
-                        result,
-                        label="E2E Contact Transfer CSV verified",
-                        attach_name="Device Contact Transfer CSV Verification",
-                )
+        _attach_and_log_contact_transfer_result(
+                res["component"],
+                res["selected_file"],
+                res["device_result"],
+                label="E2E Contact Transfer CSV verified",
+                attach_name="Device Contact Transfer CSV Verification",
+        )
 
 
 @allure.feature("Contact Transfer")
@@ -975,43 +732,22 @@ def test_contact_transfer_csv_duplicate_review_delete_e2e(scout_page, request) -
                 file_paths = list(settings.test_data.contact_transfer_files) or [default_csv, default_vcf]
         csv_file = next((p for p in file_paths if p.lower().endswith(".csv")), default_csv)
 
-        with allure.step("1. Device: Review & delete CSV duplicate contacts, verify History layout & Contacts app"):
-                result = scout_page.verify_csv_duplicate_review_delete_in_contacts_app(csv_file)
-                expected_names, expected_numbers = result["expected_contacts"]
-
-        with allure.step("2. Web: Sequentially upload Contact Transfer CSV & VCF files, Update, and verify persistence"):
-                logged_in_page = request.getfixturevalue("logged_in_page")
-                target_component = (
-                        os.getenv("GENERAL_COMPONENT_NAME", "").strip()
-                        or os.getenv("COMPONENT_NAME", "").strip()
-                        or settings.test_data.general_component_name
-                        or None
-                )
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                comp_name, uploaded_files = components_page.upload_contact_transfer_files_and_update(
-                        file_paths=file_paths,
-                        name=target_component,
-                )
-                allure.attach(
-                        f"Component: {comp_name}\nUploaded Files: {uploaded_files}",
-                        name="Web Contact Transfer Reupload Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        with allure.step("3. Device re-check: Verify all CSV contacts remain present on device Contacts app"):
-                recheck = scout_page.assert_expected_contacts_on_device(
-                        expected_names, expected_numbers, os.path.basename(csv_file)
-                )
-                result["post_web_contacts_recheck"] = recheck
-                _attach_and_log_contact_transfer_result(
-                        comp_name,
-                        ",".join(uploaded_files),
-                        result,
-                        label="E2E Contact Transfer Duplicate CSV (TC-29) verified",
-                        attach_name="Device Contact Transfer Duplicate CSV Verification",
-                )
+        target_component, _ = _resolve_contact_transfer_args()
+        res = orchestrate_contact_transfer_e2e(
+                None,
+                _ProxyRequest(request, scout_page=scout_page),
+                action="multi_upload_csv_duplicate",
+                component_name=target_component,
+                file_or_path=csv_file,
+                file_paths=file_paths,
+        )
+        _attach_and_log_contact_transfer_result(
+                res["component"],
+                ",".join(res["uploaded_files"]),
+                res["device_result"],
+                label="E2E Contact Transfer Duplicate CSV (TC-29) verified",
+                attach_name="Device Contact Transfer Duplicate CSV Verification",
+        )
 
 
 @allure.feature("SafeGuard")
@@ -1033,36 +769,17 @@ def test_safeguard_all_options_e2e(logged_in_page, request) -> None:
         security_component_name = f"Automation-SafeGuard-Comp-{suffix}"
         safeguard_pin = os.getenv("SAFEGUARD_PIN", settings.test_data.kiosk_default_pin).strip() or "1234"
 
-        with allure.step("1. Web: Create Security component, verify all Safe Guard options, and clean up"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                components_page = create_and_open_security_component(logged_in_page, security_component_name)
-                try:
-                        verified_web_options = components_page.verify_safeguard_options_accessible(
-                                name=security_component_name,
-                                pin=safeguard_pin,
-                        )
-                finally:
-                        SidebarMenu(logged_in_page).open_policy_components()
-                        PolicyComponentsPage(logged_in_page).verify_loaded().delete_component(security_component_name)
-                allure.attach(
-                        f"Component: {security_component_name}\nVerified Options: {verified_web_options}",
-                        name="Web Safe Guard Options Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        with allure.step("2. Device: Launch SafeGuard via Scout and verify all 7 menu options are displayed"):
-                scout_page = request.getfixturevalue("scout_page")
-                scout_page.open_safeguard()
-                displayed_device_options = scout_page.verify_safeguard_options_displayed()
-                allure.attach(
-                        f"Displayed SafeGuard Options: {displayed_device_options}",
-                        name="Device SafeGuard Options Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E SafeGuard (TC-30) verified: web_options={len(verified_web_options)}, "
-                        f"device_options={displayed_device_options}"
-                )
+        res = orchestrate_safeguard_e2e(
+                logged_in_page,
+                request,
+                mode="all_options_tc30",
+                pin=safeguard_pin,
+                temp_name=security_component_name,
+        )
+        print(
+                f"E2E SafeGuard (TC-30) verified: web_options={len(res['web_options'])}, "
+                f"device_options={res['device_options']}"
+        )
 
 
 @allure.feature("SafeGuard")
@@ -1151,37 +868,18 @@ def test_safeguard_activation_off_no_pin_e2e(logged_in_page, request) -> None:
                 or "1234"
         )
 
-        with allure.step("1. Web: Check Enable Safe Guard by Default is OFF on Security component and save"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                comp_name, was_on = components_page.disable_safeguard_default_and_save(name=target_component)
-                allure.attach(
-                        f"Component: {comp_name}\nwas_on={was_on}\nnow_enabled=False",
-                        name="Web Safe Guard Disabled Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        with allure.step("2. Device: Sync Scout and confirm Settings & NEXA Scout open without PIN"):
-                scout_page = request.getfixturevalue("scout_page")
-                opened_after_sync = scout_page.verify_apps_open_without_pin_after_web_disable()
-
-        with allure.step("3. Device (TC-32): Turn SafeGuard Activation OFF and verify Calculator & Settings open without PIN"):
-                scout_page.open_safeguard()
-                verified_tc32 = scout_page.verify_no_pin_prompt_when_activation_off(
-                        restricted_app=("Calculator", "com.android.calculator2"),
-                        enabled_app=("Settings", "com.android.settings"),
-                        pin=pin,
-                )
-                allure.attach(
-                        f"Opened after Web disable: {opened_after_sync}\nTC-32 Activation OFF verified: {verified_tc32}",
-                        name="Device SafeGuard Off No-PIN Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E SafeGuard Activation OFF (TC-32) verified: component={comp_name!r}, "
-                        f"was_on={was_on}, opened_after_sync={opened_after_sync}, tc32_apps={verified_tc32}"
-                )
+        res = orchestrate_safeguard_e2e(
+                logged_in_page,
+                request,
+                mode="activation_off_tc32",
+                component_name=target_component,
+                pin=pin,
+        )
+        print(
+                f"E2E SafeGuard Activation OFF (TC-32) verified: component={res['component']!r}, "
+                f"was_on={res['was_on']}, opened_after_sync={res['opened_after_sync']}, "
+                f"tc32_apps={res['tc32_apps']}"
+        )
 
 
 @allure.feature("Kiosk Mode")
@@ -1210,103 +908,22 @@ def test_kiosk_mode_policy_version_sync_and_applied_e2e(logged_in_page, request)
         poll_interval_s = int(os.getenv("KIOSK_SYNC_POLL_INTERVAL_S", "10"))
         whitelisted_apps = settings.test_data.kiosk_whitelisted_apps
 
-        with allure.step("1. Web: Ensure Kiosk component is enabled with Exit PIN and read Web Policy version"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                if kiosk_component_name:
-                        components_page.search_security_component_name(kiosk_component_name)
-                        comp_row = logged_in_page.locator(f"//tr[.//td[@title='{kiosk_component_name}']]").first
-                        try:
-                                comp_row.wait_for(state="visible", timeout=3000)
-                        except Exception:
-                                components_page.create_kiosk_component(kiosk_component_name)
-                        components_page.open_component_for_configuration(kiosk_component_name)
-                        comp_name = kiosk_component_name
-                else:
-                        comp_name = components_page.open_first_kiosk_component()
-
-                components_page.enable_kiosk_mode(
-                        whitelisted_apps=whitelisted_apps,
-                        pin=pin,
-                        touch_other_settings=False,
-                )
-
-                web_version = None
-                if policy_name:
-                        SidebarMenu(logged_in_page).open_policies()
-                        policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                        web_version = policies_page.get_policy_version(policy_name)
-
-        with allure.step("2. Device: Check SCOUT Information Policy Name & Version and wait up to 3 min (poll 10s) to match Web"):
-                scout_page = request.getfixturevalue("scout_page")
-                if not policy_name or web_version is None:
-                        dev_policy_name, _ = scout_page.read_scout_policy_info()
-                        policy_name = policy_name or dev_policy_name
-                        SidebarMenu(logged_in_page).open_policies()
-                        policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                        web_version = policies_page.get_policy_version(policy_name)
-
-                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
-                        expected_policy_name=policy_name,
-                        expected_policy_version=web_version,
-                        timeout_s=sync_timeout_s,
-                        poll_interval_s=poll_interval_s,
-                )
-                allure.attach(
-                        f"Component: {comp_name}\nPolicy: {policy_name}\nWeb Version: {web_version}\n"
-                        f"Device Policy: {synced_name}\nDevice Version: {synced_version}",
-                        name="Web vs Device Policy Version Match",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        with allure.step("3. Device: Verify device is in Kiosk mode after Policy Name & Version match"):
-                in_kiosk = scout_page.verify_kiosk_mode_applied_after_sync()
-                print(
-                        f"E2E Kiosk Mode Sync & Applied PASSED: component={comp_name!r}, "
-                        f"policy={synced_name!r}, web_version={web_version!r}, "
-                        f"device_version={synced_version!r}, in_kiosk={in_kiosk}"
-                )
-
-
-def _get_security_component_and_policy_args() -> tuple[str | None, str, int, int]:
-        """Resolve target Security component, policy name, and sync timing args from environment."""
-        target_component = (
-                os.getenv("SECURITY_COMPONENT_NAME", "").strip()
-                or os.getenv("COMPONENT_NAME", "").strip()
-                or settings.test_data.security_component_name
-                or None
+        res = orchestrate_kiosk_e2e(
+                logged_in_page,
+                request,
+                action="policy_version_sync",
+                component_name=kiosk_component_name,
+                policy_name=policy_name,
+                pin=pin,
+                whitelisted_apps=whitelisted_apps,
+                sync_timeout_s=sync_timeout_s,
+                poll_interval_s=poll_interval_s,
         )
-        policy_name = os.getenv("POLICY_NAME", "").strip() or "dev"
-        sync_timeout_s = int(os.getenv("POLICY_SYNC_TIMEOUT_S", "180"))
-        poll_interval_s = int(os.getenv("POLICY_SYNC_POLL_INTERVAL_S", "10"))
-        return target_component, policy_name, sync_timeout_s, poll_interval_s
-
-
-def _sync_security_policy_with_device(
-        logged_in_page,
-        request,
-        *,
-        comp_name: str,
-        policy_name: str,
-        sync_timeout_s: int,
-        poll_interval_s: int,
-):
-        """Ensure `comp_name` is attached to `policy_name`, read Web Version, and wait for device sync."""
-        with allure.step("2. Web: Ensure Security component is attached to Policy and read Policy Version"):
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                web_version = policies_page.ensure_security_component_attached(policy_name, comp_name)
-
-        with allure.step("3. Device: Wait for SCOUT Information Policy Name & Version to match Web"):
-                scout_page = request.getfixturevalue("scout_page")
-                synced_name, synced_version = scout_page.wait_and_verify_policy_version_synced(
-                        expected_policy_name=policy_name,
-                        expected_policy_version=web_version,
-                        timeout_s=sync_timeout_s,
-                        poll_interval_s=poll_interval_s,
-                )
-        return scout_page, web_version, synced_name, synced_version
+        print(
+                f"E2E Kiosk Mode Sync & Applied PASSED: component={res['component']!r}, "
+                f"policy={res['policy']!r}, web_version={res['web_version']!r}, "
+                f"device_version={res['device_version']!r}, in_kiosk={res['in_kiosk']}"
+        )
 
 
 @allure.feature("Call Screening")
@@ -1326,43 +943,22 @@ def test_call_screening_incoming_calls_tc71_e2e(logged_in_page, request) -> None
                present), and verify all rule options (`Allow calls only from contacts`, `Block call list`,
                `Allow call list`) are visible, accessible, and selectable.
         """
-        target_component, policy_name, sync_timeout_s, poll_interval_s = _get_security_component_and_policy_args()
-
-        with allure.step("1. Web: Verify and save Screen Incoming Calls options on Security component"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                comp_name, web_details = components_page.verify_and_select_incoming_call_screening_options(
-                        name=target_component
-                )
-                allure.attach(
-                        f"Component: {comp_name}\nWeb Details: {web_details}",
-                        name="Web Call Screening TC-71 Details",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        scout_page, web_version, synced_name, synced_version = _sync_security_policy_with_device(
+        target_component, policy_name, sync_timeout_s, poll_interval_s = resolve_security_component_and_policy_args()
+        res = orchestrate_call_screening_e2e(
                 logged_in_page,
                 request,
-                comp_name=comp_name,
+                action="incoming_tc71",
+                component_name=target_component,
                 policy_name=policy_name,
                 sync_timeout_s=sync_timeout_s,
                 poll_interval_s=poll_interval_s,
         )
-
-        with allure.step("4. Device: Verify Incoming Calls Setting and all rule options are accessible and selectable"):
-                tc71_result = scout_page.verify_call_screening_incoming_setting_accessible_tc71()
-                rules_result = scout_page.verify_and_select_all_incoming_call_rules_on_device()
-                allure.attach(
-                        f"TC-71 Result: {tc71_result}\nSelectable Rules Result: {rules_result}",
-                        name="Device Call Screening TC-71 Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E Call Screening (TC-71) PASSED: component={comp_name!r}, policy={synced_name!r}, "
-                        f"web_version={web_version!r}, device_version={synced_version!r}, "
-                        f"web_options={web_details}, device_tc71={tc71_result}, device_rules={rules_result}"
-                )
+        print(
+                f"E2E Call Screening (TC-71) PASSED: component={res['component']!r}, "
+                f"policy={res['policy']!r}, web_version={res['web_version']!r}, "
+                f"device_version={res['device_version']!r}, web_options={res['web_output']}, "
+                f"device_tc71={res['tc71_result']}, device_rules={res['rules_result']}"
+        )
 
 
 @allure.feature("Call Screening")
@@ -1381,42 +977,22 @@ def test_call_screening_incoming_rules_tc72_e2e(logged_in_page, request) -> None
                `Incoming Calls Setting`, select all 3 rule options one by one confirming each becomes
                `checked=true` on reopen, then restore the initial rule cleanly.
         """
-        target_component, policy_name, sync_timeout_s, poll_interval_s = _get_security_component_and_policy_args()
-
-        with allure.step("1. Web: Verify Incoming Call Restrictions popup offers all three rule options"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                comp_name, web_options = components_page.verify_incoming_call_restriction_rule_options(
-                        name=target_component
-                )
-                allure.attach(
-                        f"Component: {comp_name}\nIncoming Call Restrictions Options: {web_options}",
-                        name="Web Call Screening TC-72 Rules",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        scout_page, web_version, synced_name, synced_version = _sync_security_policy_with_device(
+        target_component, policy_name, sync_timeout_s, poll_interval_s = resolve_security_component_and_policy_args()
+        res = orchestrate_call_screening_e2e(
                 logged_in_page,
                 request,
-                comp_name=comp_name,
+                action="incoming_rules_popup_tc72",
+                component_name=target_component,
                 policy_name=policy_name,
                 sync_timeout_s=sync_timeout_s,
                 poll_interval_s=poll_interval_s,
         )
-
-        with allure.step("4. Device: Select and verify all three Incoming Call restriction rules"):
-                rules_result = scout_page.verify_and_select_all_incoming_call_rules_on_device()
-                allure.attach(
-                        f"Device Selectable Rules Result: {rules_result}",
-                        name="Device Call Screening TC-72 Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E Call Screening (TC-72) PASSED: component={comp_name!r}, policy={synced_name!r}, "
-                        f"web_version={web_version!r}, device_version={synced_version!r}, "
-                        f"web_rules={web_options}, device_rules={rules_result}"
-                )
+        print(
+                f"E2E Call Screening (TC-72) PASSED: component={res['component']!r}, "
+                f"policy={res['policy']!r}, web_version={res['web_version']!r}, "
+                f"device_version={res['device_version']!r}, web_rules={res['web_output']}, "
+                f"device_rules={res['rules_result']}"
+        )
 
 
 @allure.feature("Call Screening")
@@ -1436,32 +1012,17 @@ def test_call_screening_default_incoming_rule_tc73_e2e(logged_in_page, request) 
         suffix = int(time.time())
         security_component_name = f"Automation-CallScreening-Default-{suffix}"
 
-        with allure.step("1. Web: Create temporary Security component and verify default Incoming Call Restrictions"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                components_page = create_and_open_security_component(logged_in_page, security_component_name)
-                try:
-                        web_default_rule = components_page.verify_default_incoming_call_restriction()
-                finally:
-                        SidebarMenu(logged_in_page).open_policy_components()
-                        PolicyComponentsPage(logged_in_page).verify_loaded().delete_component(security_component_name)
-                allure.attach(
-                        f"Temporary Component: {security_component_name}\nDefault Web Rule: {web_default_rule}",
-                        name="Web Call Screening TC-73 Default Rule",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        with allure.step("2. Device: Verify 'Allow calls only from contacts' is selected by default in Call Screening"):
-                scout_page = request.getfixturevalue("scout_page")
-                device_result = scout_page.verify_call_screening_default_incoming_rule_tc73()
-                allure.attach(
-                        f"Device TC-73 Result: {device_result}",
-                        name="Device Call Screening TC-73 Default Rule",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E Call Screening (TC-73) PASSED: web_default={web_default_rule!r}, "
-                        f"device_default={device_result['default_rule']!r}, device_result={device_result}"
-                )
+        res = orchestrate_call_screening_e2e(
+                logged_in_page,
+                request,
+                action="default_incoming_tc73",
+                temp_name=security_component_name,
+        )
+        device_result = res["device_result"]
+        print(
+                f"E2E Call Screening (TC-73) PASSED: web_default={res['web_default']!r}, "
+                f"device_default={device_result['default_rule']!r}, device_result={device_result}"
+        )
 
 
 @allure.feature("Call Screening")
@@ -1481,50 +1042,27 @@ def test_call_screening_incoming_allow_contacts_tc74_e2e(logged_in_page, request
             5. Device: Wait up to `CALL_WAIT_TIMEOUT_S` (default `120`s / 2 min, printing `"Waiting for call..."`
                every `5`s) for an incoming MT call from an unsaved number and assert it is automatically rejected.
         """
-        target_component, policy_name, sync_timeout_s, poll_interval_s = _get_security_component_and_policy_args()
+        target_component, policy_name, sync_timeout_s, poll_interval_s = resolve_security_component_and_policy_args()
         call_wait_timeout_s = int(os.getenv("CALL_WAIT_TIMEOUT_S", "120"))
         call_prompt_interval_s = int(os.getenv("CALL_PROMPT_INTERVAL_S", "5"))
 
-        with allure.step("1. Web: Enable Screen Incoming Calls with 'Allow calls only from contacts' and save"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                comp_name, web_rule = components_page.configure_incoming_call_allow_contacts_only(
-                        name=target_component
-                )
-                allure.attach(
-                        f"Component: {comp_name}\nIncoming Call Restrictions: {web_rule}",
-                        name="Web Call Screening TC-74 Config",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        scout_page, web_version, synced_name, synced_version = _sync_security_policy_with_device(
+        res = orchestrate_call_screening_e2e(
                 logged_in_page,
                 request,
-                comp_name=comp_name,
+                action="incoming_allow_contacts_tc74",
+                component_name=target_component,
                 policy_name=policy_name,
                 sync_timeout_s=sync_timeout_s,
                 poll_interval_s=poll_interval_s,
+                call_wait_timeout_s=call_wait_timeout_s,
+                call_prompt_interval_s=call_prompt_interval_s,
         )
-
-        with allure.step("4. Device: Verify Incoming Calls ON and rb_rule1 ('Allow calls only from contacts') selected"):
-                device_cfg = scout_page.configure_incoming_call_allow_contacts_tc74()
-
-        with allure.step("5. Device: Wait for incoming MT call (5s interval message) and verify automatic rejection"):
-                reject_result = scout_page.wait_for_incoming_call_auto_reject(
-                        wait_timeout_s=call_wait_timeout_s,
-                        prompt_interval_s=call_prompt_interval_s,
-                )
-                allure.attach(
-                        f"Device Config: {device_cfg}\nAuto-Reject Result: {reject_result}",
-                        name="Device Call Screening TC-74 Auto-Reject",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E Call Screening (TC-74) PASSED: component={comp_name!r}, policy={synced_name!r}, "
-                        f"web_version={web_version!r}, device_version={synced_version!r}, "
-                        f"web_rule={web_rule!r}, device_cfg={device_cfg}, reject_result={reject_result}"
-                )
+        print(
+                f"E2E Call Screening (TC-74) PASSED: component={res['component']!r}, "
+                f"policy={res['policy']!r}, web_version={res['web_version']!r}, "
+                f"device_version={res['device_version']!r}, web_rule={res['web_output']!r}, "
+                f"device_cfg={res['device_cfg']}, reject_result={res['reject_result']}"
+        )
 
 
 @allure.feature("Call Screening")
@@ -1548,42 +1086,22 @@ def test_call_screening_outgoing_calls_tc75_e2e(logged_in_page, request) -> None
                (`Allow calls only to contacts`, `Block call list`, `Allow call list`) are available,
                toggle `Outgoing Calls` OFF (`checked=false`), and restore initial state.
         """
-        target_component, policy_name, sync_timeout_s, poll_interval_s = _get_security_component_and_policy_args()
-
-        with allure.step("1. Web: Verify Screen Outgoing Calls toggle and Outgoing Call Restrictions options"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                comp_name, web_details = components_page.verify_outgoing_calls_toggle_and_options(
-                        name=target_component
-                )
-                allure.attach(
-                        f"Component: {comp_name}\nWeb Outgoing Calls Details: {web_details}",
-                        name="Web Call Screening TC-75 Details",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-
-        scout_page, web_version, synced_name, synced_version = _sync_security_policy_with_device(
+        target_component, policy_name, sync_timeout_s, poll_interval_s = resolve_security_component_and_policy_args()
+        res = orchestrate_call_screening_e2e(
                 logged_in_page,
                 request,
-                comp_name=comp_name,
+                action="outgoing_tc75",
+                component_name=target_component,
                 policy_name=policy_name,
                 sync_timeout_s=sync_timeout_s,
                 poll_interval_s=poll_interval_s,
         )
-
-        with allure.step("4. Device: Verify Outgoing Calls enable/disable and Outgoing Calls Setting options"):
-                device_result = scout_page.verify_call_screening_outgoing_calls_tc75()
-                allure.attach(
-                        f"Device TC-75 Result: {device_result}",
-                        name="Device Call Screening TC-75 Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E Call Screening (TC-75) PASSED: component={comp_name!r}, policy={synced_name!r}, "
-                        f"web_version={web_version!r}, device_version={synced_version!r}, "
-                        f"web_details={web_details}, device_result={device_result}"
-                )
+        print(
+                f"E2E Call Screening (TC-75) PASSED: component={res['component']!r}, "
+                f"policy={res['policy']!r}, web_version={res['web_version']!r}, "
+                f"device_version={res['device_version']!r}, web_details={res['web_output']}, "
+                f"device_result={res['device_result']}"
+        )
 
 
 @allure.feature("Kiosk Mode")
@@ -1626,55 +1144,27 @@ def test_kiosk_show_none_notifications_after_exit_tc55_e2e(logged_in_page, reque
                 else None
         )
 
-        with allure.step("1. Web: Disable Show Notifications ('Show None') if enabled on Kiosk component"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                target_name, web_changed = components_page.disable_kiosk_show_notifications(
-                        name=component_name,
-                        enable_kiosk_if_off=True,
-                        pin=default_pin,
-                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
-                )
-                exit_pin = (
-                        os.getenv("KIOSK_PIN", "").strip()
-                        or getattr(components_page, "last_kiosk_exit_pin", "").strip()
-                        or default_pin
-                )
-                print(
-                        f"Web Kiosk Show Notifications on {target_name!r}: "
-                        f"{'turned OFF and saved' if web_changed else 'already OFF (left as-is)'}; "
-                        f"exit_pin={exit_pin!r}"
-                )
-
-        scout_page, web_version, synced_name, synced_version = _sync_kiosk_policy_with_device(
+        override_exit_pin = os.getenv("KIOSK_PIN", "").strip()
+        res = orchestrate_kiosk_e2e(
                 logged_in_page,
                 request,
-                target_name=target_name,
+                action="show_none_notifications_tc55",
+                component_name=component_name,
                 policy_name=policy_name,
+                pin=default_pin,
+                whitelisted_apps=expected_apps or (),
                 sync_timeout_s=sync_timeout_s,
                 poll_interval_s=poll_interval_s,
-                attachment_text=f"Show Notifications Disabled (changed={web_changed})\nExit PIN: {exit_pin}",
-                attachment_name="Web Kiosk Show None & Policy Version",
+                device_wait_timeout_s=notif_wait_s,
+                prompt_interval_s=notif_prompt_interval_s,
+                override_exit_pin=override_exit_pin,
         )
-
-        with allure.step("4-6. Device: Verify 'Show None' in Kiosk, wait for SMS/MMS/Email, exit Kiosk, and verify My Notifications"):
-                device_result = scout_page.verify_kiosk_show_none_notifications_after_exit(
-                        pin=exit_pin,
-                        wait_timeout_s=notif_wait_s,
-                        prompt_interval_s=notif_prompt_interval_s,
-                        expected_apps=expected_apps,
-                )
-                allure.attach(
-                        f"Device TC-55 Result: {device_result}",
-                        name="Device Kiosk Show None Verification",
-                        attachment_type=allure.attachment_type.TEXT,
-                )
-                print(
-                        f"E2E Kiosk Show None (TC-55) PASSED: component={target_name!r}, policy={synced_name!r}, "
-                        f"web_version={web_version!r}, device_version={synced_version!r}, "
-                        f"web_changed={web_changed}, device_result={device_result}"
-                )
+        print(
+                f"E2E Kiosk Show None (TC-55) PASSED: component={res['component']!r}, "
+                f"policy={res['policy']!r}, web_version={res['web_version']!r}, "
+                f"device_version={res['device_version']!r}, web_changed={res['web_changed']}, "
+                f"device_result={res['device_result']}"
+        )
 
 
 
