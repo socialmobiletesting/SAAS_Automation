@@ -42,7 +42,7 @@ from flows.web_flows import (
 from pages.policies_page import PoliciesPage
 from pages.components.policy_components_page import PolicyComponentsPage
 
-
+                         ######policy sync & scout & app updater######
 @allure.feature("Policy sync with DUT")
 @allure.story("Security Component — Developer Options enabled & verify in DUT")
 # @pytest.mark.regression
@@ -119,7 +119,7 @@ def test_to_verify_the_silent_upgrade_field_for_app_updates(scout_page):
         with allure.step("The App should upgrade silently in the device"):
                 scout_page.open_scout()
 
-
+                                   #########kiosk#######
 @allure.feature("Kiosk Mode")
 @allure.story("TC-59 E2E: Check/set default Exit PIN (1234) on Web, sync Version on SCOUT Information, verify Kiosk applied, and exit with 1234 on device")
 @pytest.mark.e2e
@@ -415,7 +415,7 @@ def test_kiosk_whitelisted_apps_e2e(logged_in_page, request) -> None:
                 f"apps={result['apps']}"
         )
 
-
+                             ######contact transfer######
 def _resolve_contact_transfer_args(file_or_path: str | None = None) -> tuple[str | None, str | None]:
         """Resolve Contact Transfer component name and file path from environment/config."""
         target_component = (
@@ -764,7 +764,7 @@ def test_contact_transfer_csv_duplicate_review_delete_e2e(scout_page, request) -
                 attach_name="Device Contact Transfer Duplicate CSV Verification",
         )
 
-
+                                 ######safe guard######
 @allure.feature("SafeGuard")
 @allure.story("TC-30 E2E: Verify all Safe Guard options on Web Security component and all 7 SafeGuard menu options on device")
 @pytest.mark.e2e
@@ -896,7 +896,7 @@ def test_safeguard_activation_off_no_pin_e2e(logged_in_page, request) -> None:
                 f"tc32_apps={res['tc32_apps']}"
         )
 
-
+                                   #########kiosk#######
 @allure.feature("Kiosk Mode")
 @allure.story("E2E Kiosk Sync: Apply/check Kiosk on Web, wait up to 3 min for SCOUT Information policy/version match (poll 10s), and verify Kiosk on device")
 @pytest.mark.e2e
@@ -940,7 +940,7 @@ def test_kiosk_mode_policy_version_sync_and_applied_e2e(logged_in_page, request)
                 f"device_version={res['device_version']!r}, in_kiosk={res['in_kiosk']}"
         )
 
-
+                               ######call screening######
 @allure.feature("Call Screening")
 @allure.story("TC-71 E2E: Enable & verify Screen Incoming Calls options on Web, sync Policy Version, and verify Incoming Calls Setting accessible & working on device")
 @pytest.mark.e2e
@@ -1118,7 +1118,7 @@ def test_call_screening_outgoing_calls_tc75_e2e(logged_in_page, request) -> None
                 f"device_result={res['device_result']}"
         )
 
-
+                                   #########kiosk#######
 @allure.feature("Kiosk Mode")
 @allure.story("TC-55 E2E: Disable Show Notifications ('Show None') on Web, sync Policy Version, verify notifications hidden in Kiosk while receiving SMS/MMS/Email, exit Kiosk, and verify notifications shown")
 @pytest.mark.e2e

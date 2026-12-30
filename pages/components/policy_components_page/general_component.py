@@ -77,19 +77,12 @@ class GeneralComponentMixin:
         self.expect_visible(self.file_manager_cancel_button, "File Manager Cancel button")
         self.expect_visible(self.file_manager_select_button, "File Manager Select button")
 
-    def verify_and_upload_contact_transfer_file(
-        self,
-        name: str | None = None,
-        file_or_path: str | None = None,
-    ) -> tuple[str, str]:
-        """Verify Contact Transfer web options are accessible, select/upload a file, save, and verify persistence."""
-        name = self._open_general_component(name)
-        self.contact_transfer_label.scroll_into_view_if_needed()
+    def _verify_contact_transfer_controls_and_template(self) -> None:
+        """Verify Contact Transfer controls and confirm `Download sample template` downloads a `.csv`."""
         self.expect_visible(self.contact_transfer_select_area, "Upload Contact Transfer File select box")
         self.expect_visible(self.contact_transfer_template_button, "Download sample template button")
         expect(self.contact_transfer_template_button).to_be_enabled(timeout=self.timeout)
 
-        # Verify Download sample template works cleanly
         with self.page.expect_download(timeout=15000) as dl_info:
             self.click(self.contact_transfer_template_button, "Download sample template button")
         download = dl_info.value
@@ -97,37 +90,76 @@ class GeneralComponentMixin:
             f"Expected sample template CSV download, got {download.suggested_filename!r}"
         )
 
-        self._open_contact_transfer_file_manager()
+    def _pick_or_upload_in_file_manager(self, candidate: str | None) -> str:
+        """Upload local `candidate` file or search/select an existing file card in File Manager."""
+        cleaned = (candidate or "").strip()
+        if cleaned and os.path.isfile(cleaned):
+            return self._upload_file_in_file_manager(cleaned)
 
-        candidate = (file_or_path or "").strip()
-        if candidate and os.path.isfile(candidate):
-            self._validate_contact_transfer_file(candidate)
-            target_filename = self._upload_file_in_file_manager(candidate)
+        try:
+            self.file_manager_file_cards.first.wait_for(state="visible", timeout=10000)
+        except PlaywrightTimeoutError as exc:
+            raise AssertionError("No files found in Contact Transfer File Manager.") from exc
+
+        if cleaned:
+            self.fill(self.file_manager_search_input, cleaned, "File Manager Search files")
+            self.page.wait_for_timeout(600)
+            matching_cards = self.file_manager_file_cards.filter(has_text=cleaned)
+            if matching_cards.count() == 0:
+                raise AssertionError(f"Contact Transfer file '{cleaned}' not found in File Manager.")
+            target_card = matching_cards.first
         else:
+            ct_cards = self.file_manager_file_cards.filter(
+                has_text=re.compile(r"contact", re.IGNORECASE)
+            )
+            target_card = ct_cards.first if ct_cards.count() > 0 else self.file_manager_file_cards.first
+
+        target_filename = target_card.locator("div[class*='_fileName_']").inner_text().strip()
+        if self.file_manager_select_button.is_disabled():
+            self.click(target_card, f"Contact Transfer file '{target_filename}'")
+        return target_filename
+
+    def configure_contact_transfer_files(
+        self,
+        *,
+        name: str | None = None,
+        file_or_path: str | None = None,
+        file_paths: list[str] | tuple[str, ...] | None = None,
+        verify_template_download: bool = False,
+    ) -> tuple[str, str | list[str]]:
+        """Open General component `name`, upload/select one or more Contact Transfer files, save, and verify persistence."""
+        multi_mode = file_paths is not None
+        if multi_mode:
+            candidates: list[str | None] = [p.strip() for p in file_paths if p and p.strip()]
+            assert candidates, "At least one Contact Transfer file path must be provided."
+            for path in candidates:
+                self._validate_contact_transfer_file(path)
+        else:
+            cleaned = (file_or_path or "").strip() or None
+            if cleaned and os.path.isfile(cleaned):
+                self._validate_contact_transfer_file(cleaned)
+            candidates = [cleaned]
+
+        name = self._open_general_component(name)
+        saved_files: list[str] = []
+
+        for step_idx, candidate in enumerate(candidates, start=1):
+            self.contact_transfer_label.scroll_into_view_if_needed()
+            if verify_template_download and step_idx == 1:
+                self._verify_contact_transfer_controls_and_template()
+
+            self._open_contact_transfer_file_manager()
             try:
-                self.file_manager_file_cards.first.wait_for(state="visible", timeout=10000)
-            except PlaywrightTimeoutError as exc:
-                raise AssertionError("No files found in Contact Transfer File Manager.") from exc
+                target_filename = self._pick_or_upload_in_file_manager(candidate)
+            except AssertionError as exc:
+                if multi_mode:
+                    raise AssertionError(f"{exc} (step {step_idx})") from exc
+                raise
 
-            if candidate:
-                self.fill(self.file_manager_search_input, candidate, "File Manager Search files")
-                self.page.wait_for_timeout(600)
-                matching_cards = self.file_manager_file_cards.filter(has_text=candidate)
-                if matching_cards.count() == 0:
-                    raise AssertionError(f"Contact Transfer file '{candidate}' not found in File Manager.")
-                target_card = matching_cards.first
-            else:
-                ct_cards = self.file_manager_file_cards.filter(
-                    has_text=re.compile(r"contact", re.IGNORECASE)
-                )
-                target_card = ct_cards.first if ct_cards.count() > 0 else self.file_manager_file_cards.first
+            self._save_and_verify_contact_transfer_file(name, target_filename)
+            saved_files.append(target_filename)
 
-            target_filename = target_card.locator("div[class*='_fileName_']").inner_text().strip()
-            if self.file_manager_select_button.is_disabled():
-                self.click(target_card, f"Contact Transfer file '{target_filename}'")
-
-        self._save_and_verify_contact_transfer_file(name, target_filename)
-        return name, target_filename
+        return (name, saved_files) if multi_mode else (name, saved_files[0])
 
     def _upload_file_in_file_manager(self, local_path: str) -> str:
         """Upload `local_path` in the open File Manager modal, wait for completion/refresh, and ensure selected."""
@@ -190,29 +222,3 @@ class GeneralComponentMixin:
                 f"CSV file '{os.path.basename(path)}' has invalid headers ({header!r}); "
                 "expected Mambo Contact Transfer template headers ('First Name,...,Mobile Phone 1,...')."
             )
-
-    def upload_contact_transfer_files_and_update(
-        self,
-        file_paths: list[str] | tuple[str, ...],
-        name: str | None = None,
-    ) -> tuple[str, list[str]]:
-        """Open General component `name`, upload each valid `.csv`/`.vcf` file in turn, Select, Update, and verify persistence."""
-        normalized_paths = [p.strip() for p in file_paths if p.strip()]
-        assert normalized_paths, "At least one Contact Transfer file path must be provided."
-        for path in normalized_paths:
-            self._validate_contact_transfer_file(path)
-
-        name = self._open_general_component(name)
-        uploaded_files: list[str] = []
-
-        for step_idx, path in enumerate(normalized_paths, start=1):
-            self.contact_transfer_label.scroll_into_view_if_needed()
-            self._open_contact_transfer_file_manager()
-            try:
-                filename = self._upload_file_in_file_manager(path)
-            except AssertionError as exc:
-                raise AssertionError(f"{exc} (step {step_idx})") from exc
-            self._save_and_verify_contact_transfer_file(name, filename)
-            uploaded_files.append(filename)
-
-        return name, uploaded_files

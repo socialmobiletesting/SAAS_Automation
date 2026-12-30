@@ -31,7 +31,7 @@ def _resolve_stealth_pin() -> str:
         or "1234"
     )
 
-
+                             ######scout & app updater######
 @allure.feature("Device Settings")
 @allure.story("Developer Options / USB Debugging state on-device")
 # @pytest.mark.mobile
@@ -116,7 +116,7 @@ def test_app_updater_no_update_refreshes_last_checked(scout_page):
     print("No update available.")
     print(f"Last update timestamp refreshed: {refreshed_timestamp:%Y-%m-%d %H:%M:%S}")
 
-
+                                   #########kiosk#######
 @allure.feature("Kiosk Mode")
 @allure.story("Verify whether Kiosk mode is applied on the device")
 @pytest.mark.mobile
@@ -339,7 +339,7 @@ def test_kiosk_show_none_notifications_after_exit_tc55_on_device(scout_page):
         )
         print(f"Kiosk TC-55 Show None post-exit notifications verified on device: {result}")
 
-
+                             ######contact transfer######
 @allure.feature("Contact Transfer")
 @allure.story("Check all options are accessible in Contact Transfer application")
 @pytest.mark.mobile
@@ -630,7 +630,7 @@ def test_contact_transfer_mdb_duplicate_review_and_delete(scout_page):
         )
         _print_contact_transfer_import_result("MDB duplicate review & import result", result)
 
-
+                                 ######safe guard######
 @allure.feature("SafeGuard")
 @allure.story("Check all options present in SafeGuard application")
 @pytest.mark.mobile
@@ -782,7 +782,7 @@ def test_safeguard_application_pin_timeout(scout_page):
         )
         print(f"Application PIN Timeout verified for {label!r} ({seconds}s).")
 
-
+                                ######stealth mode######
 @allure.feature("Stealth Mode")
 @allure.story("Open Scout -> Stealth Mode, modify Profile setting, and toggle Stealth Mode switch on device")
 @pytest.mark.mobile
@@ -839,7 +839,7 @@ def test_stealth_mode_settings_viewable_tc66_on_device(scout_page):
         result = orchestrate_stealth_mode_device(scout_page, "settings_viewable_tc66")
         print(f"Stealth Mode Settings options viewable on device: {result}")
 
-
+                               ######call screening######
 @allure.feature("Call Screening")
 @allure.story("TC-71: Enable Incoming Calls and verify Incoming Calls Setting menu options are accessible on device")
 @pytest.mark.mobile

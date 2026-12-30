@@ -27,7 +27,7 @@ _T = TypeVar("_T")
 
 
 ############ == 1. WEB DASHBOARD == #############
-##### re-usable methods (Web) #####
+                             ######re-usable methods (Web)######
 def navigate_to_feature_phone_devices(logged_in_page) -> DevicesPage:
     """Enterprise Admin (`logged_in_page`) -> Management -> Feature Phone -> Devices.
 
@@ -82,6 +82,31 @@ def resolve_general_component_name(component_name: str | None = None) -> str | N
         or settings.test_data.general_component_name
         or None
     )
+
+
+def resolve_contact_transfer_file(file_or_path: str | None = None) -> str | None:
+    """Resolve single Contact Transfer file (`CONTACT_TRANSFER_FILE` / `settings.test_data.contact_transfer_file`)."""
+    return (
+        (file_or_path or "").strip()
+        or os.getenv("CONTACT_TRANSFER_FILE", "").strip()
+        or settings.test_data.contact_transfer_file
+        or None
+    )
+
+
+def resolve_contact_transfer_files(file_paths: list[str] | tuple[str, ...] | None = None) -> list[str]:
+    """Resolve sequential Contact Transfer files (`CONTACT_TRANSFER_FILES` / `settings.test_data.contact_transfer_files`)."""
+    if file_paths is not None:
+        resolved = [p.strip().strip('"') for p in file_paths if p and p.strip()]
+    else:
+        raw_files = os.getenv("CONTACT_TRANSFER_FILES", "").strip()
+        resolved = (
+            [p.strip().strip('"') for p in raw_files.replace(";", ",").split(",") if p.strip()]
+            if raw_files
+            else list(settings.test_data.contact_transfer_files)
+        )
+    assert resolved, "Set CONTACT_TRANSFER_FILES (semicolon/comma separated .csv/.vcf paths) in env."
+    return resolved
 
 
 def open_general_component_for_configuration(
@@ -258,7 +283,7 @@ def open_policy_applications_for_edit(
     return PolicyComponentsPage(page)
 
 
-##### kiosk methods (Web) #####
+                                   #########kiosk (Web)#######
 def orchestrate_kiosk_web(
     page,
     *,
@@ -381,7 +406,7 @@ def orchestrate_kiosk_web(
     raise ValueError(f"Unsupported Web Kiosk orchestrate action: {action!r}")
 
 
-##### contact transfer methods (Web) #####
+                             ######contact transfer (Web)######
 def orchestrate_contact_transfer_web(
     logged_in_page,
     *,
@@ -389,8 +414,9 @@ def orchestrate_contact_transfer_web(
     component_name: str | None = None,
     file_or_path: str | None = None,
     file_paths: list[str] | tuple[str, ...] | None = None,
+    verify_template_download: bool | None = None,
 ) -> tuple[str, object]:
-    """Common Web Contact Transfer flow using `logged_in_page` -> Policy Components -> target General component."""
+    """Single Web Contact Transfer flow using `logged_in_page` -> Policy Components -> target General component."""
     target_component = resolve_general_component_name(component_name)
     if action == "open_general":
         components_page, opened_name = open_general_component_for_configuration(
@@ -401,20 +427,22 @@ def orchestrate_contact_transfer_web(
 
     components_page = open_policy_components_page(logged_in_page)
     if action == "multi_upload":
-        assert file_paths is not None, "file_paths is required for action='multi_upload'."
-        return components_page.upload_contact_transfer_files_and_update(
-            file_paths=list(file_paths),
+        return components_page.configure_contact_transfer_files(
             name=target_component,
+            file_paths=resolve_contact_transfer_files(file_paths),
+            verify_template_download=bool(verify_template_download),
         )
     if action == "upload_or_select":
-        return components_page.verify_and_upload_contact_transfer_file(
+        check_template = True if verify_template_download is None else verify_template_download
+        return components_page.configure_contact_transfer_files(
             name=target_component,
-            file_or_path=file_or_path,
+            file_or_path=resolve_contact_transfer_file(file_or_path),
+            verify_template_download=check_template,
         )
     raise ValueError(f"Unsupported Web Contact Transfer orchestrate action: {action!r}")
 
 
-##### safe guard & stealth mode methods (Web) #####
+                           ######safe guard & stealth mode (Web)######
 def orchestrate_safeguard_web(
     page,
     *,
@@ -531,7 +559,7 @@ def orchestrate_stealth_mode_web(
     raise ValueError(f"Unsupported Stealth Mode flow mode: {mode!r}")
 
 
-##### call screening methods (Web) #####
+                               ######call screening (Web)######
 def orchestrate_call_screening_web(
     page,
     *,
@@ -566,7 +594,7 @@ def orchestrate_call_screening_web(
 
 
 ############ == 2. DEVICES DASHBOARD == #############
-##### re-usable methods (Devices) #####
+                             ######re-usable methods (Devices)######
 def verify_device_scout_tabs_and_apps(scout_page, *, check_apps: bool = False) -> None:
     """Open Sonim SCOUT on device and verify tabs (and tab applications when `check_apps=True`)."""
     if check_apps:
@@ -600,7 +628,7 @@ def wait_for_device_policy_version_sync(
     )
 
 
-##### kiosk methods (Devices) #####
+                                   #########kiosk (Devices)#######
 def orchestrate_kiosk_device(
     scout_page,
     action: str,
@@ -630,7 +658,7 @@ def orchestrate_kiosk_device(
     )
 
 
-##### contact transfer methods (Devices) #####
+                             ######contact transfer (Devices)######
 def orchestrate_contact_transfer_device(
     scout_page,
     action: str,
@@ -656,7 +684,7 @@ def orchestrate_contact_transfer_device(
     )
 
 
-##### safe guard & stealth mode methods (Devices) #####
+                           ######safe guard & stealth mode (Devices)######
 def orchestrate_safeguard_device(
     scout_page,
     action: str,
@@ -696,7 +724,7 @@ def orchestrate_stealth_mode_device(
     return scout_page.orchestrate_stealth_mode(action, pin=pin)
 
 
-##### call screening methods (Devices) #####
+                               ######call screening (Devices)######
 def orchestrate_call_screening_device(
     scout_page,
     action: str,
@@ -717,7 +745,7 @@ def orchestrate_call_screening_device(
 
 
 ############ == 3. E2E DASHBOARD == #############
-##### re-usable methods (E2E) #####
+                             ######re-usable methods (E2E)######
 def resolve_security_component_and_policy_args() -> tuple[str | None, str, int, int]:
     """Resolve Security component name, policy name, and sync timing args from environment."""
     target_component = (
@@ -772,7 +800,7 @@ def sync_policy_and_verify_device_version(
     return scout_page, web_version, synced_name, synced_version
 
 
-##### kiosk methods (E2E) #####
+                                   #########kiosk (E2E)#######
 def orchestrate_kiosk_e2e(
     page,
     request,
@@ -1079,7 +1107,7 @@ def orchestrate_kiosk_e2e(
     raise ValueError(f"Unsupported E2E Kiosk orchestrate action: {action!r}")
 
 
-##### contact transfer methods (E2E) #####
+                             ######contact transfer (E2E)######
 def orchestrate_contact_transfer_e2e(
     page,
     request,
@@ -1203,7 +1231,7 @@ def orchestrate_contact_transfer_e2e(
     }
 
 
-##### safe guard & stealth mode methods (E2E) #####
+                           ######safe guard & stealth mode (E2E)######
 def orchestrate_safeguard_e2e(
     page,
     request,
@@ -1270,7 +1298,7 @@ def orchestrate_safeguard_e2e(
     raise ValueError(f"Unsupported E2E SafeGuard orchestrate mode: {mode!r}")
 
 
-##### call screening methods (E2E) #####
+                               ######call screening (E2E)######
 def orchestrate_call_screening_e2e(
     page,
     request,

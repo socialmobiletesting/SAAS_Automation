@@ -21,7 +21,7 @@ from pages.policies_page import PoliciesPage
 from pages.components.policy_components_page import PolicyComponentsPage
 
 
-
+                             ######policy components######
 @allure.feature("Policy Components")
 @allure.story("Security Component — Developer Options & USB Debugging")
 # @pytest.mark.regression
@@ -41,7 +41,7 @@ def test_check_policy_version_matches(logged_in_page):
                 time.sleep(5)
                 navigate_devices_dashboard_search_serial_number(logged_in_page, device_serial_number, policy_name)
 
-
+                                   #########kiosk#######
 @allure.feature("Kiosk Mode")
 @allure.story("Enterprise Admin can create and enable Kiosk Mode via web portal")
 @pytest.mark.web
@@ -351,6 +351,7 @@ def test_kiosk_default_pin(logged_in_page):
                         f"Kiosk default PIN {default_pin!r} is set and verified on component {checked_name!r}."
                 )
 
+                             ######contact transfer######
 
 @allure.feature("Contact Transfer")
 @allure.story("All options accessible in Contact Transfer section and file can be uploaded/selected and saved")
@@ -368,17 +369,10 @@ def test_contact_transfer_upload_web(logged_in_page):
             5. Upload `CONTACT_TRANSFER_FILE` (if local path) or select a file from File Manager,
                click Update, and verify persistence on reopen.
         """
-        contact_file = (
-                os.getenv("CONTACT_TRANSFER_FILE", "").strip()
-                or settings.test_data.contact_transfer_file
-                or None
-        )
-
         with allure.step("Verify Contact Transfer options accessible and upload/select file on General component"):
                 comp_name, selected_file = orchestrate_contact_transfer_web(
                         logged_in_page,
                         action="upload_or_select",
-                        file_or_path=contact_file,
                 )
                 print(
                         f"Contact Transfer file {selected_file!r} verified, selected/uploaded, and persisted "
@@ -398,24 +392,16 @@ def test_contact_transfer_reupload_and_update_web(logged_in_page):
             3. Re-enter Upload Contact Transfer File on the same component, upload the next file
                (e.g. `.vcf`), click Select, click Update, and verify persistence.
         """
-        raw_files = os.getenv("CONTACT_TRANSFER_FILES", "").strip()
-        if raw_files:
-                file_paths = [p.strip().strip('"') for p in raw_files.replace(";", ",").split(",") if p.strip()]
-        else:
-                file_paths = list(settings.test_data.contact_transfer_files)
-        assert file_paths, "Set CONTACT_TRANSFER_FILES (semicolon/comma separated .csv/.vcf paths) in env."
-
         with allure.step("Upload each Contact Transfer file, click Update, and verify persistence"):
                 comp_name, uploaded = orchestrate_contact_transfer_web(
                         logged_in_page,
                         action="multi_upload",
-                        file_paths=file_paths,
                 )
                 print(
                         f"Component {comp_name!r}: uploaded, updated, and verified persisted sequentially: {uploaded}."
                 )
 
-
+                                 ######safe guard######
 @allure.feature("Safe Guard")
 @allure.story("Create Security component and verify all Safe Guard options are accessible")
 @pytest.mark.web
@@ -869,7 +855,7 @@ def test_safeguard_off_apps_open_no_pin_web(logged_in_page, request):
                         f"verified opened on device without PIN: {opened}."
                 )
 
-
+                                ######stealth mode######
 @allure.feature("Stealth Mode")
 @allure.story("TC-63: Enable Stealth Mode in Security component, apply profile changes, Update, and verify")
 @pytest.mark.web
@@ -1005,7 +991,7 @@ def test_stealth_mode_locked_view_settings_tc66_web(logged_in_page):
                         f"and Profile settings viewable."
                 )
 
-
+                               ######call screening######
 @allure.feature("Call Screening")
 @allure.story("TC-71: Verify Screen Incoming Calls options are accessible, selectable, and persisted via web")
 @pytest.mark.web
