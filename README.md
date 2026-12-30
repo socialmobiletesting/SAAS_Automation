@@ -74,6 +74,70 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 
 
 
+====== One-Shot Call Screening Suites ======
+
+"All Call Screening E2E tests in one shot (5 tests: TC-71..TC-75; TC-74 waits CALL_WAIT_TIMEOUT_S for live MT call)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:CALL_WAIT_TIMEOUT_S="120"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k call_screening -q -s
+
+"Hands-off Call Screening E2E tests (4 tests, excluding TC-74 live MT call wait)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k "call_screening and not allow_contacts" -q -s
+
+"All Call Screening Web tests in one shot (5 tests)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k call_screening -q -s
+
+"All Call Screening Device-only tests in one shot (5 tests)"
+pytest tests/mobile/test_device_settings_validation.py -k call_screening -q -s
+
+"All 15 Call Screening tests (Web + E2E + Mobile) in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:CALL_WAIT_TIMEOUT_S="120"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest -k call_screening -q -s
+
+
+
+====== One-Shot Contact Transfer Suites ======
+
+"All Contact Transfer E2E tests in one shot (8 tests)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k contact_transfer -q -s
+
+"All Contact Transfer Web tests in one shot (2 tests)"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k contact_transfer -q -s
+
+"All Contact Transfer Device-only tests in one shot (11 tests)"
+pytest tests/mobile/test_device_settings_validation.py -k contact_transfer -q -s
+
+"All 21 Contact Transfer tests (Web + E2E + Mobile) in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest -k contact_transfer -q -s
+
+
+
+====== One-Shot App Updater Suites ======
+
+"App Updater Device-only test (1 test: Check for updates & refresh Last Checked timestamp)"
+pytest tests/mobile/test_device_settings_validation.py -k app_updater -q -s
+
+"All App Updater tests (Device + E2E, 2 tests)"
+pytest -k "app_updater or app_updates" -q -s
+
+
+
+====== One-Shot Safe Guard & Stealth Mode Suites ======
+
+"All Safe Guard Web tests in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k safeguard -q -s
+
+"All Safe Guard Device-only tests in one shot"
+$env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; pytest tests/mobile/test_device_settings_validation.py -k safeguard -q -s
+
+"All Safe Guard E2E tests in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:SECURITY_COMPONENT_NAME="dev-sec"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="NEXA SCOUT,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k safeguard -q -s
+
+"All Stealth Mode Web tests in one shot"
+$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k stealth_mode -q -s
+
+"All Stealth Mode Device-only tests in one shot"
+pytest tests/mobile/test_device_settings_validation.py -k stealth_mode -q -s
+
+
+
 ====== web tests ======
 
 --- Policy & General Security (Web) ---

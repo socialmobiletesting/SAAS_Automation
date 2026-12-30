@@ -91,6 +91,39 @@ class TestDataSettings:
             if item.strip()
         )
     )
+    contact_transfer_csv_file: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_CSV_FILE", "template_prov_contact_transfer.csv").strip()
+    )
+    contact_transfer_vcf_file: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_VCF_FILE", "mvgos_aman_1 (2) 5.vcf").strip()
+    )
+    contact_transfer_vcf_duplicate_file: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_VCF_DUPLICATE_FILE", "duplicate_contacts_test.vcf").strip()
+    )
+    contact_transfer_mdb_file: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_FILE", "ECSDatabase (2).mdb").strip()
+    )
+    contact_transfer_mdb_duplicate_file: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_DUPLICATE_FILE", "Contacts_DuplicateTest.mdb").strip()
+    )
+    contact_transfer_mdb_contacts_type: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_CONTACTS_TYPE", "Device Contacts").strip()
+    )
+    contact_transfer_mdb_name_column: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_NAME_COLUMN", "Contact Name").strip()
+    )
+    contact_transfer_mdb_number_column: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_NUMBER_COLUMN", "Contact Number").strip()
+    )
+    contact_transfer_mdb_dup_contacts_type: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_DUP_CONTACTS_TYPE", "Contacts").strip()
+    )
+    contact_transfer_mdb_dup_name_column: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_DUP_NAME_COLUMN", "FirstName").strip()
+    )
+    contact_transfer_mdb_dup_number_column: str = field(
+        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_DUP_NUMBER_COLUMN", "Phone").strip()
+    )
     security_component_name: str = field(default_factory=lambda: os.getenv("SECURITY_COMPONENT_NAME", "").strip())
     safeguard_default_pin: str = field(default_factory=lambda: os.getenv("SAFEGUARD_DEFAULT_PIN", "1234").strip())
     safeguard_pin: str = field(default_factory=lambda: os.getenv("SAFEGUARD_PIN", "1234").strip())
