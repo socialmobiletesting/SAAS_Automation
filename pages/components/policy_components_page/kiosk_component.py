@@ -75,40 +75,25 @@ class KioskComponentMixin:
 
         self.screenshot("kiosk_component_configured")
         if needs_pin_update or (touch_other_settings and self.update_button.is_enabled()):
-            self._save_kiosk_component_with_retry(
-                "Failed to save Kiosk component",
-                whitelisted_apps if not touch_other_settings else (),
-            )
+            self.click(self.update_button, "Update button")
+            self.page.wait_for_timeout(1000)
+
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                if not touch_other_settings and whitelisted_apps:
+                    self._ensure_kiosk_apps_selected(whitelisted_apps)
+                    self.click(self.update_button, "Update button")
+                    self.page.wait_for_timeout(1000)
+                if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                    raise AssertionError(
+                        f"Failed to save Kiosk component: {self.form_error_banner.first.inner_text()}"
+                    )
+            self.expect_visible(self.heading, "Policy Components heading after Update")
         else:
             self.menu.open_policy_components()
             self.expect_visible(self.heading, "Policy Components heading (already configured)")
 
-    def _save_kiosk_component_with_retry(
-        self,
-        error_prefix: str,
-        whitelisted_apps: tuple[str, ...] | list[str] = (),
-    ) -> None:
-        """Click Update on Kiosk component, auto-selecting `whitelisted_apps` once on validation error, and verify save."""
-        self.click(self.update_button, "Update button")
-        self.page.wait_for_timeout(1000)
-        if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
-            if whitelisted_apps:
-                self._ensure_kiosk_apps_selected(whitelisted_apps)
-                self.click(self.update_button, "Update button")
-                self.page.wait_for_timeout(1000)
-            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
-                raise AssertionError(f"{error_prefix}: {self.form_error_banner.first.inner_text()}")
-        self.expect_visible(self.heading, "Policy Components heading after Update")
-
-    def _open_kiosk_and_check_state(
-        self,
-        name: str | None = None,
-        *,
-        enable_if_off: bool = False,
-        pin: str = "1234",
-        disable_schedule_if_on: bool = False,
-    ) -> tuple[str, bool]:
-        """Open Kiosk component `name` (or newest Kiosk row), check ON/OFF state, optionally enable ON (+ PIN), and return `(name, changed)`."""
+    def _open_and_assert_kiosk_enabled(self, name: str | None = None) -> str:
+        """Open Kiosk component `name` (or newest Kiosk component) and assert Enable Kiosk is checked."""
         if name:
             self.search_security_component_name(name)
             self.open_component_for_configuration(name)
@@ -116,51 +101,22 @@ class KioskComponentMixin:
             name = self.open_first_kiosk_component()
 
         self.expect_visible(self.kiosk_enable_checkbox, "Enable Kiosk checkbox")
-        is_off = self.kiosk_enable_checkbox.locator("span[class*='_unchecked_']").count() > 0
-        changed = False
-
-        if is_off:
-            if not enable_if_off:
-                raise AssertionError(f"Enable Kiosk is OFF in component '{name}'.")
-            self.check_if_unchecked(self.kiosk_enable_checkbox, "Enable Kiosk")
-            self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
-            if not self.kiosk_pin_input.input_value().strip():
-                self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
-            changed = True
-        else:
+        try:
             expect(self.kiosk_enable_checkbox.locator("span[class*='_checked_']")).to_have_count(1, timeout=5000)
-
+        except AssertionError as exc:
+            raise AssertionError(f"Enable Kiosk is OFF in component '{name}'.") from exc
         if self.kiosk_pin_input.is_visible():
             self.last_kiosk_exit_pin = self.kiosk_pin_input.input_value().strip()
-        if disable_schedule_if_on and self._disable_kiosk_schedule_if_on():
-            changed = True
-        return name, changed
-
-    def _open_and_assert_kiosk_enabled(self, name: str | None = None) -> str:
-        """Open Kiosk component `name` (or newest Kiosk component) and assert Enable Kiosk is checked."""
-        name, _ = self._open_kiosk_and_check_state(name, enable_if_off=False)
         return name
 
-    def check_kiosk_enabled_state(
+    def verify_kiosk_enabled(
         self,
         name: str | None = None,
-        *,
-        enable_if_off: bool = False,
-        pin: str = "1234",
         expected_apps: tuple[str, ...] | list[str] | None = None,
-    ) -> tuple[str, bool]:
-        """Single Web entry point to check whether Kiosk is ON/OFF and optionally verify `expected_apps` or enable ON."""
-        comp_name, was_off_and_enabled = self._open_kiosk_and_check_state(
-            name,
-            enable_if_off=enable_if_off,
-            pin=pin,
-        )
-        if was_off_and_enabled and self.update_button.is_enabled():
-            self._save_kiosk_component_with_retry(
-                "Failed to save Kiosk component",
-                expected_apps or (),
-            )
-            comp_name, _ = self._open_kiosk_and_check_state(comp_name, enable_if_off=False)
+    ) -> str:
+        """Open Kiosk component `name` (or latest), assert Enable Kiosk is checked and `expected_apps` are listed."""
+        name = self._open_and_assert_kiosk_enabled(name)
+
         if expected_apps:
             if not self.kiosk_select_apps_dropdown.is_visible():
                 self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")
@@ -175,20 +131,11 @@ class KioskComponentMixin:
                     if text.strip()
                 })
                 raise AssertionError(
-                    f"Expected whitelisted apps {list(expected_apps)} in App Icon Order for '{comp_name}', "
+                    f"Expected whitelisted apps {list(expected_apps)} in App Icon Order for '{name}', "
                     f"missing {missing}; actually listed: {listed_texts}"
                 )
             self.screenshot("kiosk_whitelisted_apps_verified")
-        return comp_name, was_off_and_enabled
-
-    def verify_kiosk_enabled(
-        self,
-        name: str | None = None,
-        expected_apps: tuple[str, ...] | list[str] | None = None,
-    ) -> str:
-        """Open Kiosk component `name` (or latest), assert Enable Kiosk is checked and `expected_apps` are listed."""
-        comp_name, _ = self.check_kiosk_enabled_state(name=name, expected_apps=expected_apps)
-        return comp_name
+        return name
 
     def open_first_kiosk_component(self) -> str:
         """Find the newest Kiosk-type component in the table, open Configure, and return its name."""
@@ -228,7 +175,22 @@ class KioskComponentMixin:
 
     def _open_and_enable_kiosk_if_off(self, name: str | None = None, pin: str = "1234") -> tuple[str, bool]:
         """Open Kiosk component `name` (or newest Kiosk row) and enable Kiosk (+ fill empty PIN) if OFF."""
-        return self._open_kiosk_and_check_state(name, enable_if_off=True, pin=pin)
+        if name:
+            self.search_security_component_name(name)
+            self.open_component_for_configuration(name)
+        else:
+            name = self.open_first_kiosk_component()
+        self.expect_visible(self.kiosk_enable_checkbox, "Enable Kiosk checkbox")
+        if self.kiosk_enable_checkbox.locator("span[class*='_unchecked_']").count() > 0:
+            self.check_if_unchecked(self.kiosk_enable_checkbox, "Enable Kiosk")
+            self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
+            if not self.kiosk_pin_input.input_value().strip():
+                self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
+            self.last_kiosk_exit_pin = self.kiosk_pin_input.input_value().strip()
+            return name, True
+        if self.kiosk_pin_input.is_visible():
+            self.last_kiosk_exit_pin = self.kiosk_pin_input.input_value().strip()
+        return name, False
 
     def _set_kiosk_show_notifications(
         self,
@@ -241,12 +203,14 @@ class KioskComponentMixin:
         disable_schedule_if_on: bool = False,
     ) -> tuple[str, bool]:
         """Open Kiosk component `name`, ensure Show Notifications is `target_enabled`, save if changed, and verify."""
-        name, kiosk_changed = self._open_kiosk_and_check_state(
-            name,
-            enable_if_off=enable_kiosk_if_off,
-            pin=pin,
-            disable_schedule_if_on=disable_schedule_if_on,
-        )
+        if enable_kiosk_if_off:
+            name, kiosk_changed = self._open_and_enable_kiosk_if_off(name, pin)
+        else:
+            name = self._open_and_assert_kiosk_enabled(name)
+            kiosk_changed = False
+
+        if disable_schedule_if_on and self._disable_kiosk_schedule_if_on():
+            kiosk_changed = True
 
         self.expect_visible(self.kiosk_show_notifications_checkbox, "Show Notifications checkbox")
         was_enabled = self.kiosk_show_notifications_checkbox.locator("span[class*='_checked_']").count() > 0
@@ -273,7 +237,18 @@ class KioskComponentMixin:
 
         self.screenshot(f"kiosk_show_notifications_{'enabled' if target_enabled else 'disabled'}")
         if kiosk_changed or notif_changed:
-            self._save_kiosk_component_with_retry("Failed to save Kiosk Show Notifications", whitelisted_apps)
+            self.click(self.update_button, "Update button")
+            self.page.wait_for_timeout(1000)
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                if whitelisted_apps:
+                    self._ensure_kiosk_apps_selected(whitelisted_apps)
+                    self.click(self.update_button, "Update button")
+                    self.page.wait_for_timeout(1000)
+                if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                    raise AssertionError(
+                        f"Failed to save Kiosk Show Notifications: {self.form_error_banner.first.inner_text()}"
+                    )
+            self.expect_visible(self.heading, "Policy Components heading after Update")
             self._verify_kiosk_show_notifications_state(name, expected_enabled=target_enabled)
         else:
             self.menu.open_policy_components()
@@ -383,7 +358,10 @@ class KioskComponentMixin:
         whitelisted_apps: tuple[str, ...] | list[str] = (),
     ) -> str:
         """Open Kiosk component `name`, enable Kiosk (if `enable_kiosk_if_off`) + Schedule ON, set Start/End times, and verify."""
-        name, _ = self._open_kiosk_and_check_state(name, enable_if_off=enable_kiosk_if_off, pin=pin)
+        if enable_kiosk_if_off:
+            name, _ = self._open_and_enable_kiosk_if_off(name, pin)
+        else:
+            name = self._open_and_assert_kiosk_enabled(name)
 
         self.expect_visible(self.kiosk_schedule_switch, "Enable Kiosk Schedule switch")
         switch_el = self.kiosk_schedule_switch.locator("[role='switch']")
@@ -394,7 +372,17 @@ class KioskComponentMixin:
         self._set_kiosk_time_input(self.kiosk_schedule_start_time, start_time, "Start Time")
         self._set_kiosk_time_input(self.kiosk_schedule_end_time, end_time, "End Time")
         self.screenshot("kiosk_schedule_configured")
-        self._save_kiosk_component_with_retry("Failed to save Kiosk schedule", whitelisted_apps)
+        self.click(self.update_button, "Update button")
+        self.page.wait_for_timeout(1000)
+
+        if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+            if whitelisted_apps:
+                self._ensure_kiosk_apps_selected(whitelisted_apps)
+                self.click(self.update_button, "Update button")
+                self.page.wait_for_timeout(1000)
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                raise AssertionError(f"Failed to save Kiosk schedule: {self.form_error_banner.first.inner_text()}")
+        self.expect_visible(self.heading, "Policy Components heading after Update")
 
         # Re-open and verify Start/End times persisted
         self._open_and_assert_kiosk_enabled(name)
@@ -413,12 +401,13 @@ class KioskComponentMixin:
         disable_schedule_if_on: bool = False,
     ) -> tuple[str, str, str]:
         """Open Kiosk component, optionally enable Kiosk / disable schedule, set `pin` (or random 4-digit != current), save, and verify."""
-        name, _ = self._open_kiosk_and_check_state(
-            name,
-            enable_if_off=enable_kiosk_if_off,
-            pin=pin or "1234",
-            disable_schedule_if_on=disable_schedule_if_on,
-        )
+        if enable_kiosk_if_off:
+            name, _ = self._open_and_enable_kiosk_if_off(name, pin or "1234")
+        else:
+            name = self._open_and_assert_kiosk_enabled(name)
+
+        if disable_schedule_if_on:
+            self._disable_kiosk_schedule_if_on()
 
         self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
         previous_pin = (self.kiosk_pin_input.input_value() or "").strip()
@@ -433,7 +422,17 @@ class KioskComponentMixin:
 
         self.fill(self.kiosk_pin_input, clean_pin, "Kiosk Mode Exit PIN")
         self.screenshot("kiosk_exit_pin_filled")
-        self._save_kiosk_component_with_retry("Failed to save Kiosk Exit PIN", whitelisted_apps)
+        self.click(self.update_button, "Update button")
+        self.page.wait_for_timeout(1000)
+
+        if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+            if whitelisted_apps:
+                self._ensure_kiosk_apps_selected(whitelisted_apps)
+                self.click(self.update_button, "Update button")
+                self.page.wait_for_timeout(1000)
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                raise AssertionError(f"Failed to save Kiosk Exit PIN: {self.form_error_banner.first.inner_text()}")
+        self.expect_visible(self.heading, "Policy Components heading after Update")
 
         self._open_and_assert_kiosk_enabled(name)
         expect(self.kiosk_pin_input).to_have_value(clean_pin, timeout=5000)
@@ -552,12 +551,14 @@ class KioskComponentMixin:
         apps = [app.strip() for app in whitelisted_apps if app.strip()]
         assert apps, "At least one app must be provided in KIOSK_WHITELISTED_APPS."
 
-        name, changed = self._open_kiosk_and_check_state(
-            name,
-            enable_if_off=enable_kiosk_if_off,
-            pin=pin,
-            disable_schedule_if_on=disable_schedule_if_on,
-        )
+        if enable_kiosk_if_off:
+            name, changed = self._open_and_enable_kiosk_if_off(name, pin)
+        else:
+            name = self._open_and_assert_kiosk_enabled(name)
+            changed = False
+
+        if disable_schedule_if_on and self._disable_kiosk_schedule_if_on():
+            changed = True
 
         if not self.kiosk_select_apps_dropdown.is_visible():
             self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")
@@ -571,7 +572,13 @@ class KioskComponentMixin:
 
         if changed or always_update:
             self.screenshot("kiosk_whitelisted_apps_added")
-            self._save_kiosk_component_with_retry("Failed to save Kiosk component")
+            self.click(self.update_button, "Update button")
+            self.page.wait_for_timeout(1000)
+            if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
+                raise AssertionError(
+                    f"Failed to save Kiosk component: {self.form_error_banner.first.inner_text()}"
+                )
+            self.expect_visible(self.heading, "Policy Components heading after Update")
             name = self._open_and_assert_kiosk_enabled(name)
             if not self.kiosk_select_apps_dropdown.is_visible():
                 self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")

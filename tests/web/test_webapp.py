@@ -7,20 +7,15 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from config import settings
 from flows.web_flows import (
-    attach_component_and_get_policy_version,
     create_and_open_kiosk_component,
+    create_and_open_security_component,
     create_policy_and_assign_kiosk_component,
+    create_policy_and_assign_security_component,
+    navigate_devices_dashboard_search_serial_number,
     navigate_to_feature_phone_devices,
-    open_policies_page,
     open_policy_applications_for_edit,
-    open_policy_components_page,
-    orchestrate_call_screening_web,
-    orchestrate_contact_transfer_web,
-    orchestrate_kiosk_web,
-    orchestrate_safeguard_device,
-    orchestrate_safeguard_web,
-    orchestrate_stealth_mode_web,
 )
+from pages.components.sidebar_menu import SidebarMenu
 from pages.policies_page import PoliciesPage
 from pages.components.policy_components_page import PolicyComponentsPage
 
@@ -75,42 +70,51 @@ def test_enable_kiosk_mode_via_web(logged_in_page):
         whitelisted_apps = settings.test_data.kiosk_whitelisted_apps
 
         with allure.step("Navigate to Feature Phone and configure/enable Kiosk Policy Component"):
+                navigate_to_feature_phone_devices(logged_in_page)
                 if custom_component:
-                        orchestrate_kiosk_web(
-                                logged_in_page,
-                                action="enable",
-                                component_name=kiosk_component_name,
+                        SidebarMenu(logged_in_page).open_policy_components()
+                        components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                        components_page.search_security_component_name(kiosk_component_name)
+                        comp_row = logged_in_page.locator(f"//tr[.//td[@title='{kiosk_component_name}']]").first
+                        try:
+                                comp_row.wait_for(state="visible", timeout=3000)
+                        except PlaywrightTimeoutError:
+                                components_page.create_kiosk_component(kiosk_component_name)
+                        components_page.open_component_for_configuration(kiosk_component_name)
+                        components_page.enable_kiosk_mode(
                                 whitelisted_apps=whitelisted_apps,
                                 pin=pin,
                                 touch_other_settings=False,
-                                create_if_missing=True,
                         )
                         print(
                                 f"PASS: Kiosk Mode is successfully enabled "
                                 f"(component={kiosk_component_name!r}, pin={pin!r})."
                         )
                         return
-
-                navigate_to_feature_phone_devices(logged_in_page)
-                components_page = create_and_open_kiosk_component(logged_in_page, kiosk_component_name)
-                components_page.enable_kiosk_mode(whitelisted_apps=whitelisted_apps, pin=pin)
-                components_page.verify_kiosk_enabled(kiosk_component_name, expected_apps=whitelisted_apps)
+                else:
+                        components_page = create_and_open_kiosk_component(logged_in_page, kiosk_component_name)
+                        components_page.enable_kiosk_mode(whitelisted_apps=whitelisted_apps, pin=pin)
+                        components_page.verify_kiosk_enabled(kiosk_component_name, expected_apps=whitelisted_apps)
 
         with allure.step("Configure/attach Kiosk component on Policy, save, verify, and return to Policies"):
                 if custom_policy:
-                        attach_component_and_get_policy_version(
-                                logged_in_page,
-                                policy_name=kiosk_policy_name,
-                                component_name=kiosk_component_name,
-                                component_type="Kiosk",
-                                create_if_missing=True,
-                        )
+                        SidebarMenu(logged_in_page).open_policies()
+                        policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                        policies_page.search_policy(kiosk_policy_name)
+                        pol_row = logged_in_page.locator(f"//tr[.//td[@title='{kiosk_policy_name}']]").first
+                        try:
+                                pol_row.wait_for(state="visible", timeout=3000)
+                        except PlaywrightTimeoutError:
+                                policies_page.create_policy(kiosk_policy_name)
+                        policies_page.open_policy_for_configuration(kiosk_policy_name)
+                        policies_page.attach_custom_kiosk_component(kiosk_component_name)
                 else:
                         policies_page = create_policy_and_assign_kiosk_component(
                                 logged_in_page, kiosk_policy_name, kiosk_component_name
                         )
-                        policies_page.verify_kiosk_component_attached(kiosk_policy_name, kiosk_component_name)
-                        open_policies_page(logged_in_page)
+                policies_page.verify_kiosk_component_attached(kiosk_policy_name, kiosk_component_name)
+                SidebarMenu(logged_in_page).open_policies()
+                PoliciesPage(logged_in_page).verify_loaded()
                 print(
                         f"PASS: Kiosk Mode is successfully enabled "
                         f"(component={kiosk_component_name!r}, policy={kiosk_policy_name!r})."
@@ -140,10 +144,11 @@ def test_kiosk_show_notifications_enabled(logged_in_page):
         )
 
         with allure.step("Open Kiosk component, ensure Kiosk + Show Notifications are ON, and save"):
-                checked_name, _, _ = orchestrate_kiosk_web(
-                        logged_in_page,
-                        action="show_notifications_on",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name = components_page.enable_kiosk_show_notifications(
+                        name=target_component,
                         enable_kiosk_if_off=True,
                         pin=pin,
                         whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
@@ -175,10 +180,11 @@ def test_kiosk_show_notifications_disabled(logged_in_page):
         )
 
         with allure.step("Open Kiosk component, disable Show Notifications if enabled (leave if already OFF), and verify"):
-                comp_name, changed, _ = orchestrate_kiosk_web(
-                        logged_in_page,
-                        action="show_notifications_off",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, changed = components_page.disable_kiosk_show_notifications(
+                        name=target_component,
                         enable_kiosk_if_off=True,
                         pin=pin,
                         whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
@@ -217,16 +223,24 @@ def test_kiosk_whitelisted_apps_listed(logged_in_page):
                 or "1234"
         )
 
-        with allure.step(f"Open Kiosk component, add missing whitelisted apps, attach to '{target_policy}', and verify"):
-                checked_name = orchestrate_kiosk_web(
-                        logged_in_page,
-                        action="whitelisted_apps",
+        with allure.step("Open Kiosk component, ensure ON, add missing whitelisted apps, and save"):
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name = components_page.ensure_kiosk_whitelisted_apps(
                         whitelisted_apps=expected_apps,
-                        component_name=target_component,
-                        policy_name=target_policy,
+                        name=target_component,
                         enable_kiosk_if_off=True,
                         pin=pin,
                 )
+
+        with allure.step(f"Attach '{checked_name}' to policy '{target_policy}', update, and verify"):
+                SidebarMenu(logged_in_page).open_policies()
+                policies_page = PoliciesPage(logged_in_page).verify_loaded()
+                policies_page.refresh_policy_version(target_policy, kiosk_component_name=checked_name)
+                policies_page.verify_kiosk_component_attached(target_policy, checked_name)
+                SidebarMenu(logged_in_page).open_policies()
+                PoliciesPage(logged_in_page).verify_loaded()
                 print(
                         f"Whitelisted apps {list(expected_apps)} are listed in Kiosk component "
                         f"{checked_name!r} and policy {target_policy!r} is updated."
@@ -257,13 +271,13 @@ def test_kiosk_schedule_set_time(logged_in_page):
         )
 
         with allure.step("Verify Enable Kiosk Schedule is ON and configure Start/End times"):
-                checked_name = orchestrate_kiosk_web(
-                        logged_in_page,
-                        action="schedule",
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name = components_page.set_kiosk_schedule_times(
                         start_time=start_time,
                         end_time=end_time,
-                        component_name=target_component,
-                        enable_kiosk_if_off=False,
+                        name=target_component,
                 )
                 print(
                         f"Kiosk Schedule set cleanly on {checked_name!r}: "
@@ -289,10 +303,11 @@ def test_kiosk_set_exit_pin(logged_in_page):
         target_component = os.getenv("KIOSK_COMPONENT_NAME", "").strip() or None
 
         with allure.step("Open Kiosk component, ensure ON, set random Exit PIN, update, and verify"):
-                checked_name, old_pin, new_pin = orchestrate_kiosk_web(
-                        logged_in_page,
-                        action="random_pin",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name, old_pin, new_pin = components_page.set_random_kiosk_exit_pin(
+                        name=target_component,
                         enable_kiosk_if_off=True,
                         whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
                 )
@@ -324,12 +339,12 @@ def test_kiosk_default_pin(logged_in_page):
         assert default_pin, "Set KIOSK_DEFAULT_PIN (e.g. '1234') in env."
 
         with allure.step("Verify Enable Kiosk is ON and set/verify Kiosk default PIN"):
-                checked_name, _, _ = orchestrate_kiosk_web(
-                        logged_in_page,
-                        action="default_pin",
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                checked_name = components_page.set_kiosk_exit_pin(
                         pin=default_pin,
-                        component_name=target_component,
-                        enable_kiosk_if_off=False,
+                        name=target_component,
                 )
                 print(
                         f"Kiosk default PIN {default_pin!r} is set and verified on component {checked_name!r}."
@@ -365,10 +380,11 @@ def test_contact_transfer_upload_web(logged_in_page):
         )
 
         with allure.step("Verify Contact Transfer options accessible and upload/select file on General component"):
-                comp_name, selected_file = orchestrate_contact_transfer_web(
-                        logged_in_page,
-                        action="upload_or_select",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, selected_file = components_page.verify_and_upload_contact_transfer_file(
+                        name=target_component,
                         file_or_path=contact_file,
                 )
                 print(
@@ -403,11 +419,12 @@ def test_contact_transfer_reupload_and_update_web(logged_in_page):
         assert file_paths, "Set CONTACT_TRANSFER_FILES (semicolon/comma separated .csv/.vcf paths) in env."
 
         with allure.step("Upload each Contact Transfer file, click Update, and verify persistence"):
-                comp_name, uploaded = orchestrate_contact_transfer_web(
-                        logged_in_page,
-                        action="multi_upload",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, uploaded = components_page.upload_contact_transfer_files_and_update(
                         file_paths=file_paths,
+                        name=target_component,
                 )
                 print(
                         f"Component {comp_name!r}: uploaded, updated, and verified persisted sequentially: {uploaded}."
@@ -435,12 +452,16 @@ def test_safeguard_all_options_accessible_web(logged_in_page):
         safeguard_pin = os.getenv("SAFEGUARD_PIN", settings.test_data.kiosk_default_pin).strip() or "1234"
 
         with allure.step("Create Security component and verify all Safe Guard options are accessible"):
-                _, verified_options = orchestrate_safeguard_web(
-                        logged_in_page,
-                        mode="all_options_temp",
-                        pin=safeguard_pin,
-                        temp_name=security_component_name,
-                )
+                navigate_to_feature_phone_devices(logged_in_page)
+                components_page = create_and_open_security_component(logged_in_page, security_component_name)
+                try:
+                        verified_options = components_page.verify_safeguard_options_accessible(
+                                name=security_component_name,
+                                pin=safeguard_pin,
+                        )
+                finally:
+                        SidebarMenu(logged_in_page).open_policy_components()
+                        PolicyComponentsPage(logged_in_page).verify_loaded().delete_component(security_component_name)
                 print(
                         f"Security component {security_component_name!r} verified "
                         f"{len(verified_options)} Safe Guard options accessible and deleted cleanly: {verified_options}."
@@ -471,14 +492,13 @@ def test_safeguard_update_existing_component_web(logged_in_page):
         safeguard_pin = os.getenv("SAFEGUARD_PIN", settings.test_data.safeguard_pin).strip() or "1234"
 
         with allure.step("Enable Safe Guard features, apply a fresh change, and Update existing Security component"):
-                comp_name, result = orchestrate_safeguard_web(
-                        logged_in_page,
-                        mode="update_existing",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, verified_options, new_timeout = components_page.update_existing_safeguard_component(
+                        name=target_component,
                         pin=safeguard_pin,
                 )
-                verified_options = result["verified_options"]
-                new_timeout = result["timeout"]
                 print(
                         f"Security component {comp_name!r} updated with Safe Guard ON "
                         f"({len(verified_options)} options verified, PIN={safeguard_pin!r}, Timeout={new_timeout}s)."
@@ -512,14 +532,13 @@ def test_safeguard_default_pin_tc32_web(logged_in_page):
         )
 
         with allure.step("Enable Safe Guard, set default PIN, apply random timeout change, and save"):
-                comp_name, result = orchestrate_safeguard_web(
-                        logged_in_page,
-                        mode="update_existing",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, verified_options, new_timeout = components_page.update_existing_safeguard_component(
+                        name=target_component,
                         pin=default_pin,
                 )
-                verified_options = result["verified_options"]
-                new_timeout = result["timeout"]
                 print(
                         f"TC 32 Web updated {comp_name!r}: Safe Guard ON, default PIN={default_pin!r}, "
                         f"random Timeout={new_timeout}s ({len(verified_options)} options verified)."
@@ -539,12 +558,13 @@ def _run_safeguard_profile_option_web(logged_in_page, option_label: str) -> str:
                 or "1234"
         )
         with allure.step(f"Enable Safe Guard {option_label!r} on Security component and save"):
-                comp_name, _ = orchestrate_safeguard_web(
-                        logged_in_page,
-                        mode="profile_option",
-                        component_name=target_component,
-                        pin=default_pin,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name = components_page.enable_safeguard_profile_option(
                         option_label=option_label,
+                        name=target_component,
+                        pin=default_pin,
                 )
                 print(
                         f"Safe Guard enabled {option_label!r} on {comp_name!r} "
@@ -606,10 +626,11 @@ def test_factory_reset_pin_web(logged_in_page):
         )
 
         with allure.step("Enable Factory Reset and PIN protection on Security component and save"):
-                comp_name, _ = orchestrate_safeguard_web(
-                        logged_in_page,
-                        mode="factory_reset",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name = components_page.enable_factory_reset_with_pin(
+                        name=target_component,
                         pin=pin,
                 )
                 print(
@@ -662,10 +683,11 @@ def test_safeguard_random_pin_timeout_web(logged_in_page):
         )
 
         with allure.step("Set random Safe Guard Application PIN Timeout and verify persistence"):
-                comp_name, timeout_sec = orchestrate_safeguard_web(
-                        logged_in_page,
-                        mode="random_timeout",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, timeout_sec = components_page.set_random_safeguard_pin_timeout(
+                        name=target_component,
                         pin=pin,
                 )
                 print(
@@ -697,13 +719,12 @@ def test_safeguard_random_pin_tc41_web(logged_in_page):
         )
 
         with allure.step("Generate random Safe Guard PIN, update Security component, and verify persistence"):
-                comp_name, result = orchestrate_safeguard_web(
-                        logged_in_page,
-                        mode="random_pin",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, new_pin, timeout_sec = components_page.set_random_safeguard_pin(
+                        name=target_component,
                 )
-                new_pin = result["pin"]
-                timeout_sec = result["timeout"]
                 print(
                         f"Safe Guard random PIN set to {new_pin!r} on component {comp_name!r} "
                         f"(Application PIN Timeout={timeout_sec}s; Allow User Change PIN & Profile=ON)."
@@ -746,25 +767,40 @@ def test_safeguard_emergency_call_restriction_web(logged_in_page):
         )
         pin_timeout = os.getenv("SAFEGUARD_PIN_TIMEOUT", "0").strip() or "0"
 
+        navigate_to_feature_phone_devices(logged_in_page)
+        sidebar = SidebarMenu(logged_in_page)
+        policies_page = PoliciesPage(logged_in_page)
+        components_page = PolicyComponentsPage(logged_in_page)
+
         with allure.step(f"Enable Safe Guard on '{app_label}' ({app_package}) in Applications"):
-                components_page = open_policy_applications_for_edit(
-                        logged_in_page,
-                        policy_name=target_policy,
-                        app_component=app_component,
-                )
+                if app_component:
+                        sidebar.open_policy_components()
+                        components_page.verify_loaded()
+                        components_page.search_security_component_name(app_component)
+                        components_page.open_component_for_configuration(app_component)
+                else:
+                        sidebar.open_policies()
+                        policies_page.verify_loaded()
+                        policies_page.open_policy_tab_edit_component(target_policy, "Applications")
                 app_comp_name = components_page.enable_application_safeguard(
                         app_package=app_package,
                         app_label=app_label,
                 )
 
         with allure.step("Apply Safe Guard settings on Security component and verify on Policy"):
-                comp_name, enabled = orchestrate_safeguard_web(
-                        logged_in_page,
-                        mode="profile_options_on_policy",
-                        component_name=target_security,
+                sidebar.open_policy_components()
+                components_page.verify_loaded()
+                comp_name, enabled = components_page.enable_safeguard_profile_options(
+                        option_labels=list(components_page.safeguard_profile_options.keys()),
+                        name=target_security,
                         pin=pin,
                         pin_timeout=pin_timeout,
+                )
+                sidebar.open_policies()
+                policies_page.verify_loaded()
+                policies_page.verify_policy_security_safeguard_applied(
                         policy_name=target_policy,
+                        security_component_name=comp_name,
                 )
                 print(
                         f"Enabled Safe Guard on '{app_label}' ({app_package}) in Applications component "
@@ -835,15 +871,14 @@ def test_safeguard_off_apps_open_no_pin_web(logged_in_page, request):
         )
 
         with allure.step("Check Enable Safe Guard by Default is OFF on Security component and save"):
-                comp_name, was_on = orchestrate_safeguard_web(
-                        logged_in_page,
-                        mode="disable_default",
-                        component_name=target_component,
-                )
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, was_on = components_page.disable_safeguard_default_and_save(name=target_component)
 
         with allure.step("Verify Settings and NEXA Scout open without SafeGuard PIN on device"):
                 scout_page = request.getfixturevalue("scout_page")
-                opened = orchestrate_safeguard_device(scout_page, "apps_open_no_pin_after_web_disable")
+                opened = scout_page.verify_apps_open_without_pin_after_web_disable()
                 print(
                         f"Security component {comp_name!r}: Safe Guard OFF verified (was_on={was_on}); "
                         f"verified opened on device without PIN: {opened}."
@@ -875,10 +910,11 @@ def test_stealth_mode_configure_tc63_web(logged_in_page):
         media_volume = os.getenv("STEALTH_MEDIA_VOLUME", "").strip() or None
 
         with allure.step("Enable and update Stealth Mode settings on Security component"):
-                comp_name, applied = orchestrate_stealth_mode_web(
-                        logged_in_page,
-                        mode="tc63",
-                        component_name=target_security,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, applied = components_page.configure_and_update_stealth_mode(
+                        name=target_security,
                         brightness_level=brightness,
                         media_volume=media_volume,
                 )
@@ -926,10 +962,11 @@ def test_stealth_mode_profile_settings_link_web(logged_in_page):
         }
 
         with allure.step("Update Stealth Mode Profile settings and verify persistence"):
-                comp_name, applied = orchestrate_stealth_mode_web(
-                        logged_in_page,
-                        mode="profile_settings",
-                        component_name=target_security,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, applied = components_page.update_stealth_mode_profile(
+                        name=target_security,
                         slider_overrides=overrides or None,
                 )
                 summary = ", ".join(f"{k}={v}" for k, v in applied.items())
@@ -960,12 +997,22 @@ def test_stealth_mode_locked_view_settings_tc66_web(logged_in_page):
                 or None
         )
 
-        with allure.step(f"Enable Safe Guard + Lock Stealth Mode and verify viewable on policy {target_policy!r}"):
-                comp_name, verified_tabs = orchestrate_stealth_mode_web(
-                        logged_in_page,
-                        mode="locked_view_tc66",
-                        component_name=target_security,
+        navigate_to_feature_phone_devices(logged_in_page)
+        sidebar = SidebarMenu(logged_in_page)
+        components_page = PolicyComponentsPage(logged_in_page)
+        policies_page = PoliciesPage(logged_in_page)
+
+        with allure.step("Enable Safe Guard + Lock Stealth Mode on Security component and save"):
+                sidebar.open_policy_components()
+                components_page.verify_loaded()
+                comp_name = components_page.enable_locked_stealth_mode(name=target_security)
+
+        with allure.step(f"Verify all component tabs and Safe Guard + Locked Stealth Mode view on policy {target_policy!r}"):
+                sidebar.open_policies()
+                policies_page.verify_loaded()
+                verified_tabs = policies_page.verify_policy_locked_stealth_and_safeguard_viewable(
                         policy_name=target_policy,
+                        security_component_name=comp_name,
                 )
                 print(
                         f"Policy {target_policy!r} checked (tabs={verified_tabs}); Security component "
@@ -1000,10 +1047,11 @@ def test_call_screening_incoming_calls_tc71_web(logged_in_page):
         )
 
         with allure.step("Verify Screen Incoming Calls options accessible, selectable, and persisted"):
-                comp_name, details = orchestrate_call_screening_web(
-                        logged_in_page,
-                        action="incoming_tc71",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, details = components_page.verify_and_select_incoming_call_screening_options(
+                        name=target_component
                 )
                 print(
                         f"Call Screening Incoming Calls verified on {comp_name!r}: "
@@ -1039,10 +1087,11 @@ def test_call_screening_incoming_restriction_rules_web(logged_in_page):
         )
 
         with allure.step("Verify Incoming Call Restrictions popup offers all three expected rule options"):
-                comp_name, found_options = orchestrate_call_screening_web(
-                        logged_in_page,
-                        action="incoming_rules_popup_tc72",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, found_options = components_page.verify_incoming_call_restriction_rule_options(
+                        name=target_component
                 )
                 print(f"Incoming Call Restrictions rule options on {comp_name!r}: {found_options}")
 
@@ -1065,11 +1114,13 @@ def test_call_screening_default_incoming_restriction_web(logged_in_page):
         security_component_name = f"Automation-CallScreening-Default-{suffix}"
 
         with allure.step("Create temporary Security component and verify default Incoming Call Restrictions"):
-                security_component_name, default_rule = orchestrate_call_screening_web(
-                        logged_in_page,
-                        action="default_incoming_tc73",
-                        temp_name=security_component_name,
-                )
+                navigate_to_feature_phone_devices(logged_in_page)
+                components_page = create_and_open_security_component(logged_in_page, security_component_name)
+                try:
+                        default_rule = components_page.verify_default_incoming_call_restriction()
+                finally:
+                        SidebarMenu(logged_in_page).open_policy_components()
+                        PolicyComponentsPage(logged_in_page).verify_loaded().delete_component(security_component_name)
                 print(
                         f"New Security component {security_component_name!r} verified default Incoming Call "
                         f"Restrictions={default_rule!r} and deleted cleanly."
@@ -1101,10 +1152,11 @@ def test_call_screening_outgoing_calls_tc75_web(logged_in_page):
         )
 
         with allure.step("Verify Screen Outgoing Calls enable/disable and Outgoing Call Restrictions options"):
-                comp_name, details = orchestrate_call_screening_web(
-                        logged_in_page,
-                        action="outgoing_tc75",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, details = components_page.verify_outgoing_calls_toggle_and_options(
+                        name=target_component
                 )
                 print(
                         f"Call Screening Outgoing Calls verified on {comp_name!r}: "
@@ -1137,10 +1189,11 @@ def test_call_screening_outgoing_allow_contacts_web(logged_in_page):
         )
 
         with allure.step("Configure Screen Outgoing Calls -> Allow calls only from contacts and save"):
-                comp_name, saved_rule = orchestrate_call_screening_web(
-                        logged_in_page,
-                        action="outgoing_allow_contacts",
-                        component_name=target_component,
+                navigate_to_feature_phone_devices(logged_in_page)
+                SidebarMenu(logged_in_page).open_policy_components()
+                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
+                comp_name, saved_rule = components_page.configure_outgoing_call_allow_contacts_only(
+                        name=target_component
                 )
                 print(
                         f"Outgoing Call Restrictions saved on {comp_name!r}: "

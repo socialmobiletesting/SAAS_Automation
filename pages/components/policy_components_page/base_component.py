@@ -1,6 +1,5 @@
 import re
 
-from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Locator
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
@@ -63,40 +62,15 @@ class BasePolicyComponentsMixin:
         self.click(first_row.locator("button[title='Configure']"), f"Configure button for '{component_name}'")
         return component_name
 
-    def _click_component_row_button(
-        self,
-        name: str,
-        button_title: str,
-        label: str,
-        *,
-        missing_ok: bool = False,
-    ) -> bool:
-        """Wait for row `name` (surviving debounced table re-renders) and click its action button."""
-        row = self.page.locator(f"//tbody/tr[.//td[@title='{name}']]").first
-        try:
-            row.wait_for(state="visible", timeout=self.timeout)
-        except PlaywrightTimeoutError as exc:
-            if missing_ok:
-                return False
-            raise AssertionError(f"Policy component '{name}' not found in the list.") from exc
-
-        for attempt in range(2):
-            try:
-                self.click(row.locator(f"button[title='{button_title}']"), f"{label} for '{name}'")
-                return True
-            except PlaywrightError as exc:
-                if attempt == 0 and "not attached to the DOM" in str(exc):
-                    self.page.wait_for_timeout(400)
-                    row.wait_for(state="visible", timeout=self.timeout)
-                    continue
-                raise
-        return True
-
     def delete_component(self, name: str) -> None:
         """Delete policy component `name` via confirmation modal."""
         self.search_security_component_name(name)
-        if not self._click_component_row_button(name, "Delete", "Delete button", missing_ok=True):
+        row = self.page.locator(f"//tr[.//td[@title='{name}']]")
+        try:
+            row.first.wait_for(state="visible", timeout=5000)
+        except PlaywrightTimeoutError:
             return
+        self.click(row.first.locator("button[title='Delete']"), f"Delete button for '{name}'")
         expect(self.confirm_dialog).to_be_visible(timeout=self.timeout)
         self.confirm_dialog.get_by_placeholder("Enter Confirmation Text").fill(f"Delete {name}")
         self.confirm_dialog.get_by_role("button", name="Delete Policy component").click()
@@ -107,7 +81,13 @@ class BasePolicyComponentsMixin:
         self.search(name, "component search box")
 
     def open_component_for_configuration(self, name: str) -> None:
-        self._click_component_row_button(name, "Configure", "Configure button")
+        row = self.page.locator(f"//tr[.//td[@title='{name}']]").first
+        try:
+            expect(row).to_be_visible(timeout=self.timeout)
+        except AssertionError as exc:
+            raise AssertionError(f"Security component '{name}' not found in the list.") from exc
+
+        self.click(row.locator("button[title='Configure']"), f"Configure button for '{name}'")
 
     def _get_dropdown_options(self, wrapper: Locator, label: str) -> list[str]:
         """Open a custom `_dropdown_` control, read all visible option labels, and close it cleanly."""

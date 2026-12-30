@@ -83,7 +83,6 @@ class TestDataSettings:
     kiosk_default_pin: str = field(default_factory=lambda: os.getenv("KIOSK_DEFAULT_PIN", "1234").strip())
     kiosk_exit_pin: str = field(default_factory=lambda: os.getenv("KIOSK_EXIT_PIN", "1234").strip())
     general_component_name: str = field(default_factory=lambda: os.getenv("GENERAL_COMPONENT_NAME", "").strip())
-    policy_name: str = field(default_factory=lambda: os.getenv("POLICY_NAME", "dev").strip() or "dev")
     contact_transfer_file: str = field(default_factory=lambda: os.getenv("CONTACT_TRANSFER_FILE", "").strip())
     contact_transfer_files: tuple[str, ...] = field(
         default_factory=lambda: tuple(
@@ -92,20 +91,6 @@ class TestDataSettings:
             if item.strip()
         )
     )
-    contact_transfer_vcf_file: str = field(
-        default_factory=lambda: os.getenv("CONTACT_TRANSFER_VCF_FILE", "duplicate_contacts_test.vcf").strip()
-        or "duplicate_contacts_test.vcf"
-    )
-    contact_transfer_mdb_file: str = field(
-        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_FILE", "ECSDatabase (2).mdb").strip()
-        or "ECSDatabase (2).mdb"
-    )
-    contact_transfer_mdb_duplicate_file: str = field(
-        default_factory=lambda: os.getenv("CONTACT_TRANSFER_MDB_DUPLICATE_FILE", "Contacts_DuplicateTest.mdb").strip()
-        or "Contacts_DuplicateTest.mdb"
-    )
-    bt_sender_device: str = field(default_factory=lambda: os.getenv("BT_SENDER_DEVICE", "").strip())
-    bt_import_timeout_s: int = field(default_factory=lambda: _int("BT_IMPORT_TIMEOUT_S", 30))
     security_component_name: str = field(default_factory=lambda: os.getenv("SECURITY_COMPONENT_NAME", "").strip())
     safeguard_default_pin: str = field(default_factory=lambda: os.getenv("SAFEGUARD_DEFAULT_PIN", "1234").strip())
     safeguard_pin: str = field(default_factory=lambda: os.getenv("SAFEGUARD_PIN", "1234").strip())
