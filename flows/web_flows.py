@@ -1,7 +1,7 @@
 """Reusable multi-step automation flows organized into 3 dashboards:
 
-1. DEVICES DASHBOARD (`orchestrate_*_device` + device reusable helpers)
-2. WEB DASHBOARD     (`orchestrate_*_web` + web portal reusable helpers)
+1. WEB DASHBOARD     (`orchestrate_*_web` + web portal reusable helpers)
+2. DEVICES DASHBOARD (`orchestrate_*_device` + device reusable helpers)
 3. E2E DASHBOARD     (`orchestrate_*_e2e` + web-to-device sync helpers)
 
 Each section follows the exact same feature layout:
@@ -26,185 +26,34 @@ from pages.policies_page import PoliciesPage
 _T = TypeVar("_T")
 
 
-############ == 1. DEVICES DASHBOARD == #############
-# re-usable methods (Devices)
-def verify_device_scout_tabs_and_apps(scout_page, *, check_apps: bool = False) -> None:
-    """Open Sonim SCOUT on device and verify tabs (and tab applications when `check_apps=True`)."""
-    if check_apps:
-        scout_page.verify_all_tab_applications_listed()
-    else:
-        scout_page.verify_all_tabs_accessible()
+############ == 1. WEB DASHBOARD == #############
+##### re-usable methods (Web) #####
+def navigate_to_feature_phone_devices(logged_in_page) -> DevicesPage:
+    """Enterprise Admin (`logged_in_page`) -> Management -> Feature Phone -> Devices.
 
-
-def sync_device_and_check_policy_name(scout_page, policy_name: str) -> None:
-    """Open SCOUT on device, trigger Sync, navigate to Support, and verify applied `policy_name`."""
-    scout_page.open_scout()
-    scout_page.device_sync()
-    scout_page.navigate_to_scout_menu("support")
-    scout_page.policy_name_check(policy_name)
-
-
-def wait_for_device_policy_version_sync(
-    scout_page,
-    *,
-    expected_policy_name: str,
-    expected_policy_version: str,
-    timeout_s: int = 180,
-    poll_interval_s: int = 10,
-) -> tuple[str, str]:
-    """Poll device `SCOUT Information` until `Policy Name` & `Policy Version` match Web."""
-    return scout_page.wait_and_verify_policy_version_synced(
-        expected_policy_name=expected_policy_name,
-        expected_policy_version=expected_policy_version,
-        timeout_s=timeout_s,
-        poll_interval_s=poll_interval_s,
-    )
-
-
-# kiosk methods (Devices)
-def orchestrate_kiosk_device(
-    scout_page,
-    action: str,
-    *,
-    pin: str = "1234",
-    expected_apps: list[str] | None = None,
-    start_time: str | None = None,
-    end_time: str | None = None,
-    wait_timeout_s: int = 20,
-    prompt_interval_s: int = 5,
-    grace_s: int = 60,
-    restore_english: bool = True,
-    english_pin_hint: str = "Enter exit PIN",
-) -> object:
-    """Single Device Kiosk orchestrator shared by Mobile and E2E tests."""
-    return scout_page.orchestrate_kiosk(
-        action,
-        pin=pin,
-        expected_apps=expected_apps,
-        start_time=start_time,
-        end_time=end_time,
-        wait_timeout_s=wait_timeout_s,
-        prompt_interval_s=prompt_interval_s,
-        grace_s=grace_s,
-        restore_english=restore_english,
-        english_pin_hint=english_pin_hint,
-    )
-
-
-# contact transfer methods (Devices)
-def orchestrate_contact_transfer_device(
-    scout_page,
-    action: str,
-    *,
-    option_name: str | None = None,
-    extension: str | None = None,
-    file_or_path: str | None = None,
-    contacts_type: str | None = None,
-    name_column: str | None = None,
-    number_column: str | None = None,
-    timeout_s: int = 20,
-) -> object:
-    """Single Device Contact Transfer orchestrator shared by Mobile and E2E tests."""
-    return scout_page.orchestrate_contact_transfer(
-        action,
-        option_name=option_name,
-        extension=extension,
-        file_or_path=file_or_path,
-        contacts_type=contacts_type,
-        name_column=name_column,
-        number_column=number_column,
-        timeout_s=timeout_s,
-    )
-
-
-# safe guard & stealth mode methods (Devices)
-def orchestrate_safeguard_device(
-    scout_page,
-    action: str,
-    *,
-    pin: str = "1234",
-    feature_name: str | None = None,
-    app_name: str = "Settings",
-    package_name: str = "com.android.settings",
-    auto_activate: bool = False,
-    expected_apps: list[str] | None = None,
-    required_apps: list[str] | None = None,
-    apps: list[tuple[str, str]] | None = None,
-    sync_wait_s: int = 5,
-) -> object:
-    """Single Device SafeGuard orchestrator shared by Mobile and E2E tests."""
-    return scout_page.orchestrate_safeguard(
-        action,
-        pin=pin,
-        feature_name=feature_name,
-        app_name=app_name,
-        package_name=package_name,
-        auto_activate=auto_activate,
-        expected_apps=expected_apps,
-        required_apps=required_apps,
-        apps=apps,
-        sync_wait_s=sync_wait_s,
-    )
-
-
-def orchestrate_stealth_mode_device(
-    scout_page,
-    action: str,
-    *,
-    pin: str = "1234",
-) -> object:
-    """Single Device Stealth Mode orchestrator for Mobile device validation tests."""
-    return scout_page.orchestrate_stealth_mode(action, pin=pin)
-
-
-# call screening methods (Devices)
-def orchestrate_call_screening_device(
-    scout_page,
-    action: str,
-    *,
-    final_rule: str | None = None,
-    expected_default: str = "Allow calls only from contacts",
-    wait_timeout_s: int = 120,
-    prompt_interval_s: int = 5,
-) -> object:
-    """Single Device Call Screening orchestrator shared by Mobile and E2E tests."""
-    return scout_page.orchestrate_call_screening(
-        action,
-        final_rule=final_rule,
-        expected_default=expected_default,
-        wait_timeout_s=wait_timeout_s,
-        prompt_interval_s=prompt_interval_s,
-    )
-
-
-############ == 2. WEB DASHBOARD == #############
-# re-usable methods (Web)
-def navigate_to_feature_phone_devices(page) -> DevicesPage:
-    """Dashboard -> Management -> Feature Phone -> Devices.
-
-    Shared by every Web and E2E test that enters the Feature Phone workspace
-    before navigating to Devices, Policy Components, or Policies.
+    Common entry flow shared by every Web and E2E test entering the Feature Phone
+    workspace before navigating to Devices, Policy Components, or Policies.
     """
-    DashboardPage(page).open_management()
+    DashboardPage(logged_in_page).open_management()
 
-    management_page = ManagementPage(page)
+    management_page = ManagementPage(logged_in_page)
     management_page.verify_loaded()
     management_page.open_feature_phone()
 
-    devices_page = DevicesPage(page)
+    devices_page = DevicesPage(logged_in_page)
     devices_page.verify_loaded()
     return devices_page
 
 
 def navigate_devices_dashboard_search_serial_number(
-    page,
+    logged_in_page,
     device_serial_number: str,
     policy_name: str,
 ) -> DevicesPage:
     """Devices -> search serial number -> verify row -> assign `policy_name`."""
-    SidebarMenu(page).open_devices()
+    SidebarMenu(logged_in_page).open_devices()
 
-    device_page = DevicesPage(page)
+    device_page = DevicesPage(logged_in_page)
     device_page.verify_loaded()
     device_page.search(device_serial_number, "device dashboard search box")
     device_page.verify_device_search_result(device_serial_number)
@@ -213,15 +62,42 @@ def navigate_devices_dashboard_search_serial_number(
 
 
 def open_policy_components_page(
-    page,
+    logged_in_page,
     *,
     ensure_feature_phone: bool = True,
 ) -> PolicyComponentsPage:
-    """Navigate to Management -> Feature Phone -> Policy Components and verify loaded."""
+    """Common Web method: Enterprise Admin (`logged_in_page`) -> Management -> Feature Phone -> Policy Components."""
     if ensure_feature_phone:
-        navigate_to_feature_phone_devices(page)
-    SidebarMenu(page).open_policy_components()
-    return PolicyComponentsPage(page).verify_loaded()
+        navigate_to_feature_phone_devices(logged_in_page)
+    SidebarMenu(logged_in_page).open_policy_components()
+    return PolicyComponentsPage(logged_in_page).verify_loaded()
+
+
+def resolve_general_component_name(component_name: str | None = None) -> str | None:
+    """Resolve target General component (`GENERAL_COMPONENT_NAME` / `COMPONENT_NAME` / config, or newest General row)."""
+    return (
+        (component_name or "").strip()
+        or os.getenv("GENERAL_COMPONENT_NAME", "").strip()
+        or os.getenv("COMPONENT_NAME", "").strip()
+        or settings.test_data.general_component_name
+        or None
+    )
+
+
+def open_general_component_for_configuration(
+    logged_in_page,
+    component_name: str | None = None,
+    *,
+    ensure_feature_phone: bool = True,
+) -> tuple[PolicyComponentsPage, str]:
+    """Common General component method: navigate to Policy Components and open target General component (`GENERAL_COMPONENT_NAME` / `COMPONENT_NAME` / newest General row)."""
+    components_page = open_policy_components_page(
+        logged_in_page,
+        ensure_feature_phone=ensure_feature_phone,
+    )
+    target_name = resolve_general_component_name(component_name)
+    opened_name = components_page.open_general_component(target_name)
+    return components_page, opened_name
 
 
 def _create_and_open_component(page, component_type: str, name: str) -> PolicyComponentsPage:
@@ -382,7 +258,7 @@ def open_policy_applications_for_edit(
     return PolicyComponentsPage(page)
 
 
-# kiosk methods (Web)
+##### kiosk methods (Web) #####
 def orchestrate_kiosk_web(
     page,
     *,
@@ -505,32 +381,40 @@ def orchestrate_kiosk_web(
     raise ValueError(f"Unsupported Web Kiosk orchestrate action: {action!r}")
 
 
-# contact transfer methods (Web)
+##### contact transfer methods (Web) #####
 def orchestrate_contact_transfer_web(
-    page,
+    logged_in_page,
     *,
     action: str = "upload_or_select",
     component_name: str | None = None,
     file_or_path: str | None = None,
     file_paths: list[str] | tuple[str, ...] | None = None,
 ) -> tuple[str, object]:
-    """Single Web Contact Transfer orchestrator backing single-upload and multi-upload tests."""
-    components_page = open_policy_components_page(page)
+    """Common Web Contact Transfer flow using `logged_in_page` -> Policy Components -> target General component."""
+    target_component = resolve_general_component_name(component_name)
+    if action == "open_general":
+        components_page, opened_name = open_general_component_for_configuration(
+            logged_in_page,
+            component_name=target_component,
+        )
+        return opened_name, components_page
+
+    components_page = open_policy_components_page(logged_in_page)
     if action == "multi_upload":
         assert file_paths is not None, "file_paths is required for action='multi_upload'."
         return components_page.upload_contact_transfer_files_and_update(
             file_paths=list(file_paths),
-            name=component_name,
+            name=target_component,
         )
     if action == "upload_or_select":
         return components_page.verify_and_upload_contact_transfer_file(
-            name=component_name,
+            name=target_component,
             file_or_path=file_or_path,
         )
     raise ValueError(f"Unsupported Web Contact Transfer orchestrate action: {action!r}")
 
 
-# safe guard & stealth mode methods (Web)
+##### safe guard & stealth mode methods (Web) #####
 def orchestrate_safeguard_web(
     page,
     *,
@@ -647,7 +531,7 @@ def orchestrate_stealth_mode_web(
     raise ValueError(f"Unsupported Stealth Mode flow mode: {mode!r}")
 
 
-# call screening methods (Web)
+##### call screening methods (Web) #####
 def orchestrate_call_screening_web(
     page,
     *,
@@ -681,8 +565,159 @@ def orchestrate_call_screening_web(
     raise ValueError(f"Unsupported Call Screening flow action: {action!r}")
 
 
+############ == 2. DEVICES DASHBOARD == #############
+##### re-usable methods (Devices) #####
+def verify_device_scout_tabs_and_apps(scout_page, *, check_apps: bool = False) -> None:
+    """Open Sonim SCOUT on device and verify tabs (and tab applications when `check_apps=True`)."""
+    if check_apps:
+        scout_page.verify_all_tab_applications_listed()
+    else:
+        scout_page.verify_all_tabs_accessible()
+
+
+def sync_device_and_check_policy_name(scout_page, policy_name: str) -> None:
+    """Open SCOUT on device, trigger Sync, navigate to Support, and verify applied `policy_name`."""
+    scout_page.open_scout()
+    scout_page.device_sync()
+    scout_page.navigate_to_scout_menu("support")
+    scout_page.policy_name_check(policy_name)
+
+
+def wait_for_device_policy_version_sync(
+    scout_page,
+    *,
+    expected_policy_name: str,
+    expected_policy_version: str,
+    timeout_s: int = 180,
+    poll_interval_s: int = 10,
+) -> tuple[str, str]:
+    """Poll device `SCOUT Information` until `Policy Name` & `Policy Version` match Web."""
+    return scout_page.wait_and_verify_policy_version_synced(
+        expected_policy_name=expected_policy_name,
+        expected_policy_version=expected_policy_version,
+        timeout_s=timeout_s,
+        poll_interval_s=poll_interval_s,
+    )
+
+
+##### kiosk methods (Devices) #####
+def orchestrate_kiosk_device(
+    scout_page,
+    action: str,
+    *,
+    pin: str = "1234",
+    expected_apps: list[str] | None = None,
+    start_time: str | None = None,
+    end_time: str | None = None,
+    wait_timeout_s: int = 20,
+    prompt_interval_s: int = 5,
+    grace_s: int = 60,
+    restore_english: bool = True,
+    english_pin_hint: str = "Enter exit PIN",
+) -> object:
+    """Single Device Kiosk orchestrator shared by Mobile and E2E tests."""
+    return scout_page.orchestrate_kiosk(
+        action,
+        pin=pin,
+        expected_apps=expected_apps,
+        start_time=start_time,
+        end_time=end_time,
+        wait_timeout_s=wait_timeout_s,
+        prompt_interval_s=prompt_interval_s,
+        grace_s=grace_s,
+        restore_english=restore_english,
+        english_pin_hint=english_pin_hint,
+    )
+
+
+##### contact transfer methods (Devices) #####
+def orchestrate_contact_transfer_device(
+    scout_page,
+    action: str,
+    *,
+    option_name: str | None = None,
+    extension: str | None = None,
+    file_or_path: str | None = None,
+    contacts_type: str | None = None,
+    name_column: str | None = None,
+    number_column: str | None = None,
+    timeout_s: int = 20,
+) -> object:
+    """Single Device Contact Transfer orchestrator shared by Mobile and E2E tests."""
+    return scout_page.orchestrate_contact_transfer(
+        action,
+        option_name=option_name,
+        extension=extension,
+        file_or_path=file_or_path,
+        contacts_type=contacts_type,
+        name_column=name_column,
+        number_column=number_column,
+        timeout_s=timeout_s,
+    )
+
+
+##### safe guard & stealth mode methods (Devices) #####
+def orchestrate_safeguard_device(
+    scout_page,
+    action: str,
+    *,
+    pin: str = "1234",
+    feature_name: str | None = None,
+    app_name: str = "Settings",
+    package_name: str = "com.android.settings",
+    auto_activate: bool = False,
+    expected_apps: list[str] | None = None,
+    required_apps: list[str] | None = None,
+    apps: list[tuple[str, str]] | None = None,
+    sync_wait_s: int = 5,
+) -> object:
+    """Single Device SafeGuard orchestrator shared by Mobile and E2E tests."""
+    return scout_page.orchestrate_safeguard(
+        action,
+        pin=pin,
+        feature_name=feature_name,
+        app_name=app_name,
+        package_name=package_name,
+        auto_activate=auto_activate,
+        expected_apps=expected_apps,
+        required_apps=required_apps,
+        apps=apps,
+        sync_wait_s=sync_wait_s,
+    )
+
+
+def orchestrate_stealth_mode_device(
+    scout_page,
+    action: str,
+    *,
+    pin: str = "1234",
+) -> object:
+    """Single Device Stealth Mode orchestrator for Mobile device validation tests."""
+    return scout_page.orchestrate_stealth_mode(action, pin=pin)
+
+
+##### call screening methods (Devices) #####
+def orchestrate_call_screening_device(
+    scout_page,
+    action: str,
+    *,
+    final_rule: str | None = None,
+    expected_default: str = "Allow calls only from contacts",
+    wait_timeout_s: int = 120,
+    prompt_interval_s: int = 5,
+) -> object:
+    """Single Device Call Screening orchestrator shared by Mobile and E2E tests."""
+    return scout_page.orchestrate_call_screening(
+        action,
+        final_rule=final_rule,
+        expected_default=expected_default,
+        wait_timeout_s=wait_timeout_s,
+        prompt_interval_s=prompt_interval_s,
+    )
+
+
 ############ == 3. E2E DASHBOARD == #############
-# re-usable methods (E2E)
+##### re-usable methods (E2E) #####
 def resolve_security_component_and_policy_args() -> tuple[str | None, str, int, int]:
     """Resolve Security component name, policy name, and sync timing args from environment."""
     target_component = (
@@ -737,7 +772,7 @@ def sync_policy_and_verify_device_version(
     return scout_page, web_version, synced_name, synced_version
 
 
-# kiosk methods (E2E)
+##### kiosk methods (E2E) #####
 def orchestrate_kiosk_e2e(
     page,
     request,
@@ -1044,7 +1079,7 @@ def orchestrate_kiosk_e2e(
     raise ValueError(f"Unsupported E2E Kiosk orchestrate action: {action!r}")
 
 
-# contact transfer methods (E2E)
+##### contact transfer methods (E2E) #####
 def orchestrate_contact_transfer_e2e(
     page,
     request,
@@ -1168,7 +1203,7 @@ def orchestrate_contact_transfer_e2e(
     }
 
 
-# safe guard & stealth mode methods (E2E)
+##### safe guard & stealth mode methods (E2E) #####
 def orchestrate_safeguard_e2e(
     page,
     request,
@@ -1235,7 +1270,7 @@ def orchestrate_safeguard_e2e(
     raise ValueError(f"Unsupported E2E SafeGuard orchestrate mode: {mode!r}")
 
 
-# call screening methods (E2E)
+##### call screening methods (E2E) #####
 def orchestrate_call_screening_e2e(
     page,
     request,

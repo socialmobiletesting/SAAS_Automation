@@ -29,6 +29,10 @@ class GeneralComponentMixin:
         """Find the newest General-type component in the table, open Configure, and return its name."""
         return self._open_first_component_by_type("general")
 
+    def open_general_component(self, name: str | None = None) -> str:
+        """Open target General component `name` (or newest General row) and verify Contact Transfer section."""
+        return self._open_general_component(name)
+
     def _open_general_component(self, name: str | None = None) -> str:
         """Open General component `name` (or newest General component) and assert Contact Transfer section exists."""
         if name:

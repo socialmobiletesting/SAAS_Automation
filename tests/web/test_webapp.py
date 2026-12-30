@@ -14,6 +14,7 @@ from flows.web_flows import (
     navigate_devices_dashboard_search_serial_number,
     navigate_to_feature_phone_devices,
     open_policy_applications_for_edit,
+    orchestrate_contact_transfer_web,
 )
 from pages.components.sidebar_menu import SidebarMenu
 from pages.policies_page import PoliciesPage
@@ -367,12 +368,6 @@ def test_contact_transfer_upload_web(logged_in_page):
             5. Upload `CONTACT_TRANSFER_FILE` (if local path) or select a file from File Manager,
                click Update, and verify persistence on reopen.
         """
-        target_component = (
-                os.getenv("GENERAL_COMPONENT_NAME", "").strip()
-                or os.getenv("COMPONENT_NAME", "").strip()
-                or settings.test_data.general_component_name
-                or None
-        )
         contact_file = (
                 os.getenv("CONTACT_TRANSFER_FILE", "").strip()
                 or settings.test_data.contact_transfer_file
@@ -380,11 +375,9 @@ def test_contact_transfer_upload_web(logged_in_page):
         )
 
         with allure.step("Verify Contact Transfer options accessible and upload/select file on General component"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                comp_name, selected_file = components_page.verify_and_upload_contact_transfer_file(
-                        name=target_component,
+                comp_name, selected_file = orchestrate_contact_transfer_web(
+                        logged_in_page,
+                        action="upload_or_select",
                         file_or_path=contact_file,
                 )
                 print(
@@ -405,12 +398,6 @@ def test_contact_transfer_reupload_and_update_web(logged_in_page):
             3. Re-enter Upload Contact Transfer File on the same component, upload the next file
                (e.g. `.vcf`), click Select, click Update, and verify persistence.
         """
-        target_component = (
-                os.getenv("GENERAL_COMPONENT_NAME", "").strip()
-                or os.getenv("COMPONENT_NAME", "").strip()
-                or settings.test_data.general_component_name
-                or None
-        )
         raw_files = os.getenv("CONTACT_TRANSFER_FILES", "").strip()
         if raw_files:
                 file_paths = [p.strip().strip('"') for p in raw_files.replace(";", ",").split(",") if p.strip()]
@@ -419,12 +406,10 @@ def test_contact_transfer_reupload_and_update_web(logged_in_page):
         assert file_paths, "Set CONTACT_TRANSFER_FILES (semicolon/comma separated .csv/.vcf paths) in env."
 
         with allure.step("Upload each Contact Transfer file, click Update, and verify persistence"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                comp_name, uploaded = components_page.upload_contact_transfer_files_and_update(
+                comp_name, uploaded = orchestrate_contact_transfer_web(
+                        logged_in_page,
+                        action="multi_upload",
                         file_paths=file_paths,
-                        name=target_component,
                 )
                 print(
                         f"Component {comp_name!r}: uploaded, updated, and verified persisted sequentially: {uploaded}."
