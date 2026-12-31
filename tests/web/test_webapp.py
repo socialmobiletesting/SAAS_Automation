@@ -426,6 +426,51 @@ def test_contact_transfer_vcf_duplicate_upload_web(logged_in_page):
 
 
 @allure.feature("Contact Transfer")
+@allure.story("TC-28 Web: Open General component, access Upload Contact Transfer File, upload .csv file from env, Update, and verify persistence")
+@pytest.mark.web
+def test_contact_transfer_csv_upload_web(logged_in_page):
+        """
+        Test Steps (TC 28 - Web):
+            1. Login to Mambo IoT via `logged_in_page` (credentials & BASE_URL from `.env`).
+            2. Run merged `orchestrate_contact_transfer_web(..., action="upload_csv")` to open
+               `GENERAL_COMPONENT_NAME` from `.env`, access `Upload Contact Transfer File`, upload
+               `CONTACT_TRANSFER_CSV_FILE` (or `.csv` `CONTACT_TRANSFER_FILE`) from `.env`, click
+               Update, and verify persistence.
+        """
+        with allure.step("Open General component and upload .csv contact file from .env via merged Contact Transfer flow"):
+                comp_name, uploaded_file = orchestrate_contact_transfer_web(
+                        logged_in_page,
+                        action="upload_csv",
+                )
+                print(
+                        f"TC-28 CSV Contact Transfer uploaded, updated, and verified persisted: "
+                        f"component={comp_name!r}, file={uploaded_file!r}."
+                )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("TC-29 Web: Open General component, access Upload Contact Transfer File, upload duplicate .csv file from env, Update, and verify persistence")
+@pytest.mark.web
+def test_contact_transfer_csv_duplicate_upload_web(logged_in_page):
+        """
+        Test Steps (TC 29 - Web):
+            1. Login to Mambo IoT via `logged_in_page` (credentials & BASE_URL from `.env`).
+            2. Run merged `orchestrate_contact_transfer_web(..., action="upload_csv_duplicate")` to
+               open `GENERAL_COMPONENT_NAME` from `.env`, access `Upload Contact Transfer File`,
+               upload `CONTACT_TRANSFER_CSV_DUPLICATE_FILE` from `.env`, click Update, and verify persistence.
+        """
+        with allure.step("Open General component and upload duplicate .csv contact file from .env via merged Contact Transfer flow"):
+                comp_name, uploaded_file = orchestrate_contact_transfer_web(
+                        logged_in_page,
+                        action="upload_csv_duplicate",
+                )
+                print(
+                        f"TC-29 Duplicate CSV Contact Transfer uploaded, updated, and verified persisted: "
+                        f"component={comp_name!r}, file={uploaded_file!r}."
+                )
+
+
+@allure.feature("Contact Transfer")
 @allure.story("Upload Contact Transfer .csv and .vcf files sequentially with Update on General component")
 @pytest.mark.web
 def test_contact_transfer_reupload_and_update_web(logged_in_page):

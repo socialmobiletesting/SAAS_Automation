@@ -98,7 +98,7 @@ $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_U
 "All Contact Transfer E2E tests in one shot (8 tests)"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/e2e/test_web_to_mobile_config_sync.py -k contact_transfer -q -s
 
-"All Contact Transfer Web tests in one shot (4 tests)"
+"All Contact Transfer Web tests in one shot (6 tests)"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv"; $env:CONTACT_TRANSFER_FILES="D:\Kisonim\Test-auto\SAAS_Automation\template_prov_contact_transfer.csv;D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py -k contact_transfer -q -s
 
 "All Contact Transfer Device-only tests in one shot (11 tests)"
@@ -187,6 +187,12 @@ pytest tests/web/test_webapp.py::test_contact_transfer_vcf_upload_web -q -s
 
 "Contact Transfer (TC 25 - Web): Open General component & upload duplicate VCF from .env (CONTACT_TRANSFER_VCF_DUPLICATE_FILE), Update & verify via Web"
 pytest tests/web/test_webapp.py::test_contact_transfer_vcf_duplicate_upload_web -q -s
+
+"Contact Transfer (TC 28 - Web): Open General component & upload CSV from .env (CONTACT_TRANSFER_CSV_FILE), Update & verify via Web"
+pytest tests/web/test_webapp.py::test_contact_transfer_csv_upload_web -q -s
+
+"Contact Transfer (TC 29 - Web): Open General component & upload duplicate CSV from .env (CONTACT_TRANSFER_CSV_DUPLICATE_FILE), Update & verify via Web"
+pytest tests/web/test_webapp.py::test_contact_transfer_csv_duplicate_upload_web -q -s
 
 "Contact Transfer: Upload VCF file with duplicate contacts via Web"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:GENERAL_COMPONENT_NAME="Auto-test1"; $env:CONTACT_TRANSFER_FILE="D:\Kisonim\Test-auto\SAAS_Automation\duplicate_contacts_test.vcf"; $env:HEADLESS="false"; $env:SLOW_MO="500"; pytest tests/web/test_webapp.py::test_contact_transfer_upload_web -q -s

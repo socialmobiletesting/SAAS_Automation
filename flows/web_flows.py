@@ -94,33 +94,67 @@ def resolve_contact_transfer_file(file_or_path: str | None = None) -> str | None
     )
 
 
+def _resolve_typed_contact_transfer_file(
+    *,
+    extension: str,
+    env_key: str,
+    settings_default: str,
+    file_or_path: str | None = None,
+    prefer_generic_first: bool = True,
+) -> str:
+    """Resolve a `.csv` or `.vcf` Contact Transfer file strictly from env/settings."""
+    ext = extension.lower()
+    env_ct = os.getenv("CONTACT_TRANSFER_FILE", "").strip()
+    generic_match = env_ct if env_ct.lower().endswith(ext) else ""
+    specific = os.getenv(env_key, "").strip() or settings_default
+    ordered = (
+        ((file_or_path or "").strip(), generic_match, specific)
+        if prefer_generic_first
+        else ((file_or_path or "").strip(), specific, generic_match)
+    )
+    candidate = next((val for val in ordered if val), "")
+    assert candidate and candidate.lower().endswith(ext), (
+        f"Set {env_key} (or a {ext} CONTACT_TRANSFER_FILE) in .env, got {candidate!r}."
+    )
+    return candidate
+
+
 def resolve_contact_transfer_vcf_file(
     file_or_path: str | None = None,
     *,
     duplicate: bool = False,
 ) -> str:
-    """Resolve `.vcf` Contact Transfer file strictly from env/settings (`CONTACT_TRANSFER_VCF_FILE` or `CONTACT_TRANSFER_VCF_DUPLICATE_FILE`)."""
-    env_ct = os.getenv("CONTACT_TRANSFER_FILE", "").strip()
-    if duplicate:
-        env_key = "CONTACT_TRANSFER_VCF_DUPLICATE_FILE"
-        candidate = (
-            (file_or_path or "").strip()
-            or os.getenv(env_key, "").strip()
-            or settings.test_data.contact_transfer_vcf_duplicate_file
-            or (env_ct if env_ct.lower().endswith(".vcf") else "")
-        )
-    else:
-        env_key = "CONTACT_TRANSFER_VCF_FILE"
-        candidate = (
-            (file_or_path or "").strip()
-            or (env_ct if env_ct.lower().endswith(".vcf") else "")
-            or os.getenv(env_key, "").strip()
-            or settings.test_data.contact_transfer_vcf_file
-        )
-    assert candidate and candidate.lower().endswith(".vcf"), (
-        f"Set {env_key} (or a .vcf CONTACT_TRANSFER_FILE) in .env, got {candidate!r}."
+    """Resolve `.vcf` Contact Transfer file strictly from env/settings."""
+    return _resolve_typed_contact_transfer_file(
+        extension=".vcf",
+        env_key="CONTACT_TRANSFER_VCF_DUPLICATE_FILE" if duplicate else "CONTACT_TRANSFER_VCF_FILE",
+        settings_default=(
+            settings.test_data.contact_transfer_vcf_duplicate_file
+            if duplicate
+            else settings.test_data.contact_transfer_vcf_file
+        ),
+        file_or_path=file_or_path,
+        prefer_generic_first=not duplicate,
     )
-    return candidate
+
+
+def resolve_contact_transfer_csv_file(
+    file_or_path: str | None = None,
+    *,
+    duplicate: bool = False,
+) -> str:
+    """Resolve `.csv` Contact Transfer file strictly from env/settings."""
+    return _resolve_typed_contact_transfer_file(
+        extension=".csv",
+        env_key="CONTACT_TRANSFER_CSV_DUPLICATE_FILE" if duplicate else "CONTACT_TRANSFER_CSV_FILE",
+        settings_default=(
+            settings.test_data.contact_transfer_csv_duplicate_file
+            if duplicate
+            else settings.test_data.contact_transfer_csv_file
+        ),
+        file_or_path=file_or_path,
+        prefer_generic_first=not duplicate,
+    )
 
 
 def resolve_contact_transfer_files(file_paths: list[str] | tuple[str, ...] | None = None) -> list[str]:
@@ -445,13 +479,16 @@ def orchestrate_contact_transfer_web(
             file_paths=resolve_contact_transfer_files(file_paths),
             verify_template_download=bool(verify_template_download),
         )
-    if action in ("upload_vcf", "upload_vcf_duplicate"):
+    if action in ("upload_vcf", "upload_vcf_duplicate", "upload_csv", "upload_csv_duplicate"):
+        is_dup = action.endswith("_duplicate")
+        resolved_path = (
+            resolve_contact_transfer_csv_file(file_or_path, duplicate=is_dup)
+            if action.startswith("upload_csv")
+            else resolve_contact_transfer_vcf_file(file_or_path, duplicate=is_dup)
+        )
         return components_page.configure_contact_transfer_files(
             name=target_component,
-            file_or_path=resolve_contact_transfer_vcf_file(
-                file_or_path,
-                duplicate=(action == "upload_vcf_duplicate"),
-            ),
+            file_or_path=resolved_path,
             verify_template_download=bool(verify_template_download),
         )
     if action == "upload_or_select":

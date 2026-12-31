@@ -94,6 +94,11 @@ class TestDataSettings:
     contact_transfer_csv_file: str = field(
         default_factory=lambda: os.getenv("CONTACT_TRANSFER_CSV_FILE", "template_prov_contact_transfer.csv").strip()
     )
+    contact_transfer_csv_duplicate_file: str = field(
+        default_factory=lambda: os.getenv(
+            "CONTACT_TRANSFER_CSV_DUPLICATE_FILE", "nchrc_jdbyytt_contacts_dup_v4 (3) 5.csv"
+        ).strip()
+    )
     contact_transfer_vcf_file: str = field(
         default_factory=lambda: os.getenv("CONTACT_TRANSFER_VCF_FILE", "mvgos_aman_1 (2) 5.vcf").strip()
     )
