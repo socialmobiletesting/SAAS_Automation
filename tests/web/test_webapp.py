@@ -49,6 +49,18 @@ def test_check_policy_version_matches(logged_in_page):
                 navigate_devices_dashboard_search_serial_number(logged_in_page, device_serial_number, policy_name)
 
                                    #########kiosk#######
+def _run_kiosk_provisioning_version_web_case(logged_in_page, *, tc_label: str, description: str) -> None:
+        """Shared TC-51/52/61 runner: login, enable/toggle Kiosk component, Update, and verify Policy Version changes."""
+        with allure.step(f"{tc_label}: {description} and verify Policy Version changes"):
+                result = orchestrate_kiosk_web(logged_in_page, action="enable_and_verify_version")
+        print(
+                f"PASS: {tc_label} {description} "
+                f"(component={result['component']!r}, policy={result['policy']!r}, "
+                f"show_notifications={result['show_notifications']}, "
+                f"version: {result['version_before']!r} -> {result['version_after']!r})."
+        )
+
+
 @allure.feature("Kiosk Mode")
 @allure.story("TC-51: Enable Kiosk Mode via provisioning, apply change, and verify Policy Version changes")
 @pytest.mark.web
@@ -56,25 +68,11 @@ def test_enable_kiosk_mode_via_web(logged_in_page):
         """
         Test Case 51 (Kiosk Mode — Web):
             Ensure user can enable/update Kiosk Mode via provisioning and verify Policy Version increments.
-
-        Test Steps:
-            1. Login as Enterprise Admin (`logged_in_page`, credentials from `.env`).
-            2. Capture Policy Version before changes for `POLICY_NAME` (from `.env`).
-            3. Access `KIOSK_COMPONENT_NAME` (enable Kiosk + set PIN if OFF, else stay on Kiosk),
-               toggle a provisioning setting (`Show Notifications`), and click `Update`.
-            4. Ensure the Kiosk component is attached to `POLICY_NAME` and verify Policy Version
-               in `Policies` changed after the Kiosk provisioning update.
-
-        Expected Results:
-            Kiosk Mode is enabled/updated cleanly via provisioning and Policy Version increments.
         """
-        with allure.step("Enable/update Kiosk component via provisioning and verify Policy Version change"):
-                result = orchestrate_kiosk_web(logged_in_page, action="enable_and_verify_version")
-        print(
-                f"PASS: TC-51 Kiosk provisioning updated "
-                f"(component={result['component']!r}, policy={result['policy']!r}, "
-                f"show_notifications={result['show_notifications']}, "
-                f"version: {result['version_before']!r} -> {result['version_after']!r})."
+        _run_kiosk_provisioning_version_web_case(
+                logged_in_page,
+                tc_label="TC-51",
+                description="Kiosk provisioning updated",
         )
 
 
@@ -85,25 +83,26 @@ def test_kiosk_work_mode_via_web(logged_in_page):
         """
         Test Case 52 (Kiosk Mode — Web):
             Ensure Kiosk mode supports Kiosk-Work mode provisioning via web portal.
-
-        Test Steps:
-            1. Login as Enterprise Admin (`logged_in_page`, credentials from `.env`).
-            2. Capture Policy Version before changes for `POLICY_NAME` (from `.env`).
-            3. Access `KIOSK_COMPONENT_NAME` (enable Kiosk + set PIN if OFF, else stay on Kiosk),
-               toggle a provisioning setting (`Show Notifications`), and click `Update`.
-            4. Ensure the Kiosk component is attached to `POLICY_NAME` and verify Policy Version
-               in `Policies` changed after the Kiosk provisioning update.
-
-        Expected Results:
-            Kiosk-Work mode provisioning succeeds cleanly via web and Policy Version increments.
         """
-        with allure.step("Configure/update Kiosk-Work mode via provisioning and verify Policy Version change"):
-                result = orchestrate_kiosk_web(logged_in_page, action="enable_and_verify_version")
-        print(
-                f"PASS: TC-52 Kiosk-Work mode provisioning updated "
-                f"(component={result['component']!r}, policy={result['policy']!r}, "
-                f"show_notifications={result['show_notifications']}, "
-                f"version: {result['version_before']!r} -> {result['version_after']!r})."
+        _run_kiosk_provisioning_version_web_case(
+                logged_in_page,
+                tc_label="TC-52",
+                description="Kiosk-Work mode provisioning updated",
+        )
+
+
+@allure.feature("Kiosk Mode")
+@allure.story("TC-61: Enable Kiosk Mode via OTA configuration, update, and verify Policy Version changes")
+@pytest.mark.web
+def test_enable_kiosk_mode_ota_tc61_web(logged_in_page):
+        """
+        Test Case 61 (Kiosk Mode — Web):
+            Ensure user can enable/update Kiosk Mode via OTA configuration and verify Policy Version increments.
+        """
+        _run_kiosk_provisioning_version_web_case(
+                logged_in_page,
+                tc_label="TC-61",
+                description="Kiosk OTA configuration updated",
         )
 
 

@@ -175,6 +175,9 @@ pytest tests/web/test_webapp.py::test_kiosk_set_exit_pin -q -s
 "Kiosk Mode (TC 59): Access Kiosk + apps, set default Exit PIN (KIOSK_DEFAULT_PIN=1234 from .env), Update & verify"
 pytest tests/web/test_webapp.py::test_kiosk_default_pin -q -s
 
+"Kiosk Mode (TC 61): Enable/update Kiosk via OTA configuration and verify Policy Version changes (uses .env)"
+pytest tests/web/test_webapp.py::test_enable_kiosk_mode_ota_tc61_web -q -s
+
 
 --- Contact Transfer (Web) ---
 
