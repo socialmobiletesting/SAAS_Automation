@@ -381,6 +381,51 @@ def test_contact_transfer_upload_web(logged_in_page):
 
 
 @allure.feature("Contact Transfer")
+@allure.story("TC-24 Web: Open General component, access Upload Contact Transfer File, upload .vcf file from env, Update, and verify persistence")
+@pytest.mark.web
+def test_contact_transfer_vcf_upload_web(logged_in_page):
+        """
+        Test Steps (TC 24 - Web):
+            1. Login to Mambo IoT via `logged_in_page` (using BASE_URL/PORTAL_USERNAME/PORTAL_PASSWORD from `.env`).
+            2. Run merged `orchestrate_contact_transfer_web(..., action="upload_vcf")` to open
+               `GENERAL_COMPONENT_NAME` from `.env`, access `Upload Contact Transfer File`, upload
+               `CONTACT_TRANSFER_VCF_FILE` (or `.vcf` `CONTACT_TRANSFER_FILE`) from `.env`, click
+               Update, and verify persistence.
+        """
+        with allure.step("Open General component and upload .vcf contact file from .env via merged Contact Transfer flow"):
+                comp_name, uploaded_file = orchestrate_contact_transfer_web(
+                        logged_in_page,
+                        action="upload_vcf",
+                )
+                print(
+                        f"TC-24 VCF Contact Transfer uploaded, updated, and verified persisted: "
+                        f"component={comp_name!r}, file={uploaded_file!r}."
+                )
+
+
+@allure.feature("Contact Transfer")
+@allure.story("TC-25 Web: Open General component, access Upload Contact Transfer File, upload duplicate .vcf file from env, Update, and verify persistence")
+@pytest.mark.web
+def test_contact_transfer_vcf_duplicate_upload_web(logged_in_page):
+        """
+        Test Steps (TC 25 - Web):
+            1. Login to Mambo IoT via `logged_in_page` (credentials & BASE_URL from `.env`).
+            2. Run merged `orchestrate_contact_transfer_web(..., action="upload_vcf_duplicate")` to
+               open `GENERAL_COMPONENT_NAME` from `.env`, access `Upload Contact Transfer File`,
+               upload `CONTACT_TRANSFER_VCF_DUPLICATE_FILE` from `.env`, click Update, and verify persistence.
+        """
+        with allure.step("Open General component and upload duplicate .vcf file from .env via merged Contact Transfer flow"):
+                comp_name, uploaded_file = orchestrate_contact_transfer_web(
+                        logged_in_page,
+                        action="upload_vcf_duplicate",
+                )
+                print(
+                        f"TC-25 Duplicate VCF Contact Transfer uploaded, updated, and verified persisted: "
+                        f"component={comp_name!r}, file={uploaded_file!r}."
+                )
+
+
+@allure.feature("Contact Transfer")
 @allure.story("Upload Contact Transfer .csv and .vcf files sequentially with Update on General component")
 @pytest.mark.web
 def test_contact_transfer_reupload_and_update_web(logged_in_page):

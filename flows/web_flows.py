@@ -94,6 +94,35 @@ def resolve_contact_transfer_file(file_or_path: str | None = None) -> str | None
     )
 
 
+def resolve_contact_transfer_vcf_file(
+    file_or_path: str | None = None,
+    *,
+    duplicate: bool = False,
+) -> str:
+    """Resolve `.vcf` Contact Transfer file strictly from env/settings (`CONTACT_TRANSFER_VCF_FILE` or `CONTACT_TRANSFER_VCF_DUPLICATE_FILE`)."""
+    env_ct = os.getenv("CONTACT_TRANSFER_FILE", "").strip()
+    if duplicate:
+        env_key = "CONTACT_TRANSFER_VCF_DUPLICATE_FILE"
+        candidate = (
+            (file_or_path or "").strip()
+            or os.getenv(env_key, "").strip()
+            or settings.test_data.contact_transfer_vcf_duplicate_file
+            or (env_ct if env_ct.lower().endswith(".vcf") else "")
+        )
+    else:
+        env_key = "CONTACT_TRANSFER_VCF_FILE"
+        candidate = (
+            (file_or_path or "").strip()
+            or (env_ct if env_ct.lower().endswith(".vcf") else "")
+            or os.getenv(env_key, "").strip()
+            or settings.test_data.contact_transfer_vcf_file
+        )
+    assert candidate and candidate.lower().endswith(".vcf"), (
+        f"Set {env_key} (or a .vcf CONTACT_TRANSFER_FILE) in .env, got {candidate!r}."
+    )
+    return candidate
+
+
 def resolve_contact_transfer_files(file_paths: list[str] | tuple[str, ...] | None = None) -> list[str]:
     """Resolve sequential Contact Transfer files (`CONTACT_TRANSFER_FILES` / `settings.test_data.contact_transfer_files`)."""
     if file_paths is not None:
@@ -107,22 +136,6 @@ def resolve_contact_transfer_files(file_paths: list[str] | tuple[str, ...] | Non
         )
     assert resolved, "Set CONTACT_TRANSFER_FILES (semicolon/comma separated .csv/.vcf paths) in env."
     return resolved
-
-
-def open_general_component_for_configuration(
-    logged_in_page,
-    component_name: str | None = None,
-    *,
-    ensure_feature_phone: bool = True,
-) -> tuple[PolicyComponentsPage, str]:
-    """Common General component method: navigate to Policy Components and open target General component (`GENERAL_COMPONENT_NAME` / `COMPONENT_NAME` / newest General row)."""
-    components_page = open_policy_components_page(
-        logged_in_page,
-        ensure_feature_phone=ensure_feature_phone,
-    )
-    target_name = resolve_general_component_name(component_name)
-    opened_name = components_page.open_general_component(target_name)
-    return components_page, opened_name
 
 
 def _create_and_open_component(page, component_type: str, name: str) -> PolicyComponentsPage:
@@ -415,21 +428,30 @@ def orchestrate_contact_transfer_web(
     file_or_path: str | None = None,
     file_paths: list[str] | tuple[str, ...] | None = None,
     verify_template_download: bool | None = None,
+    ensure_feature_phone: bool = True,
 ) -> tuple[str, object]:
-    """Single Web Contact Transfer flow using `logged_in_page` -> Policy Components -> target General component."""
+    """Merged Web General + Contact Transfer flow: login (`logged_in_page`) -> Policy Components -> General component -> Upload Contact Transfer File (.csv/.vcf) -> Update -> verify persistence."""
     target_component = resolve_general_component_name(component_name)
+    components_page = open_policy_components_page(
+        logged_in_page,
+        ensure_feature_phone=ensure_feature_phone,
+    )
     if action == "open_general":
-        components_page, opened_name = open_general_component_for_configuration(
-            logged_in_page,
-            component_name=target_component,
-        )
+        opened_name = components_page.open_general_component(target_component)
         return opened_name, components_page
-
-    components_page = open_policy_components_page(logged_in_page)
     if action == "multi_upload":
         return components_page.configure_contact_transfer_files(
             name=target_component,
             file_paths=resolve_contact_transfer_files(file_paths),
+            verify_template_download=bool(verify_template_download),
+        )
+    if action in ("upload_vcf", "upload_vcf_duplicate"):
+        return components_page.configure_contact_transfer_files(
+            name=target_component,
+            file_or_path=resolve_contact_transfer_vcf_file(
+                file_or_path,
+                duplicate=(action == "upload_vcf_duplicate"),
+            ),
             verify_template_download=bool(verify_template_download),
         )
     if action == "upload_or_select":
