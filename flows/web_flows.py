@@ -10,6 +10,7 @@ Each section follows the exact same feature layout:
 
 from collections.abc import Callable
 import os
+import time
 from typing import Any, TypeVar
 
 import allure
@@ -82,6 +83,91 @@ def resolve_general_component_name(component_name: str | None = None) -> str | N
         or settings.test_data.general_component_name
         or None
     )
+
+
+def resolve_policy_name(policy_name: str | None = None) -> str:
+    """Resolve Web target policy name strictly from argument, `POLICY_NAME`, or `settings.test_data.policy_name`."""
+    resolved = (
+        (policy_name or "").strip()
+        or os.getenv("POLICY_NAME", "").strip()
+        or settings.test_data.policy_name
+    )
+    assert resolved, "Set POLICY_NAME in .env."
+    return resolved
+
+
+def resolve_kiosk_component_name(component_name: str | None = None) -> str | None:
+    """Resolve target Kiosk component name (`KIOSK_COMPONENT_NAME` / config, or None for newest)."""
+    return (
+        (component_name or "").strip()
+        or os.getenv("KIOSK_COMPONENT_NAME", "").strip()
+        or settings.test_data.kiosk_component_name
+        or None
+    )
+
+
+def resolve_security_component_name(component_name: str | None = None) -> str | None:
+    """Resolve target Security component (`SECURITY_COMPONENT_NAME` / `COMPONENT_NAME` / config, or None)."""
+    return (
+        (component_name or "").strip()
+        or os.getenv("SECURITY_COMPONENT_NAME", "").strip()
+        or os.getenv("COMPONENT_NAME", "").strip()
+        or settings.test_data.security_component_name
+        or None
+    )
+
+
+def resolve_kiosk_web_pin(pin: str | None = None, *, prefer_default: bool = False) -> str:
+    """Resolve Kiosk PIN strictly from `.env` (`KIOSK_EXIT_PIN` / `KIOSK_DEFAULT_PIN`)."""
+    order = (
+        (
+            (pin or "").strip(),
+            os.getenv("KIOSK_DEFAULT_PIN", "").strip(),
+            settings.test_data.kiosk_default_pin,
+            os.getenv("KIOSK_EXIT_PIN", "").strip(),
+            settings.test_data.kiosk_exit_pin,
+        )
+        if prefer_default
+        else (
+            (pin or "").strip(),
+            os.getenv("KIOSK_EXIT_PIN", "").strip(),
+            settings.test_data.kiosk_exit_pin,
+            os.getenv("KIOSK_DEFAULT_PIN", "").strip(),
+            settings.test_data.kiosk_default_pin,
+        )
+    )
+    resolved = next((val for val in order if val), "")
+    assert resolved, "Set KIOSK_EXIT_PIN or KIOSK_DEFAULT_PIN in .env."
+    return resolved
+
+
+def resolve_safeguard_web_pin(
+    pin: str | None = None,
+    *,
+    prefer_default: bool = False,
+    env_var: str | None = None,
+) -> str:
+    """Resolve Safe Guard / Factory Reset PIN strictly from `.env`."""
+    explicit_env = os.getenv(env_var, "").strip() if env_var else ""
+    extra_setting = settings.test_data.factory_reset_pin if env_var == "FACTORY_RESET_PIN" else ""
+    tail = (
+        (
+            os.getenv("SAFEGUARD_DEFAULT_PIN", "").strip(),
+            settings.test_data.safeguard_default_pin,
+            os.getenv("SAFEGUARD_PIN", "").strip(),
+            settings.test_data.safeguard_pin,
+        )
+        if prefer_default
+        else (
+            os.getenv("SAFEGUARD_PIN", "").strip(),
+            settings.test_data.safeguard_pin,
+            os.getenv("SAFEGUARD_DEFAULT_PIN", "").strip(),
+            settings.test_data.safeguard_default_pin,
+        )
+    )
+    resolved = next((val for val in ((pin or "").strip(), explicit_env, extra_setting, *tail) if val), "")
+    assert resolved, f"Set {env_var or 'SAFEGUARD_PIN'} or SAFEGUARD_DEFAULT_PIN in .env."
+    return resolved
 
 
 def resolve_contact_transfer_file(file_or_path: str | None = None) -> str | None:
@@ -213,13 +299,15 @@ def ensure_kiosk_component_configured(
     page,
     *,
     component_name: str | None = None,
-    whitelisted_apps: tuple[str, ...] | list[str] = ("Settings",),
-    pin: str = "1234",
+    whitelisted_apps: tuple[str, ...] | list[str] | None = None,
+    pin: str | None = None,
     touch_other_settings: bool = False,
     disable_schedule_if_on: bool = False,
     create_if_missing: bool = False,
 ) -> str:
     """Open `component_name` (creating if missing when `create_if_missing=True`, or newest Kiosk row) and enable Kiosk."""
+    resolved_pin = resolve_kiosk_web_pin(pin)
+    resolved_apps = whitelisted_apps or settings.test_data.kiosk_whitelisted_apps
     components_page = open_policy_components_page(page)
     if component_name:
         components_page.search_security_component_name(component_name)
@@ -235,8 +323,8 @@ def ensure_kiosk_component_configured(
         comp_name = components_page.open_first_kiosk_component()
 
     components_page.enable_kiosk_mode(
-        whitelisted_apps=whitelisted_apps,
-        pin=pin,
+        whitelisted_apps=resolved_apps,
+        pin=resolved_pin,
         touch_other_settings=touch_other_settings,
         disable_schedule_if_on=disable_schedule_if_on,
     )
@@ -314,7 +402,7 @@ def create_policy_and_assign_kiosk_component(
 
 def open_policy_applications_for_edit(
     page,
-    policy_name: str = "dev",
+    policy_name: str | None = None,
     app_component: str | None = None,
 ) -> PolicyComponentsPage:
     """Open `policy_name` -> `Applications` -> `Edit Component`, or configure `app_component` directly."""
@@ -325,8 +413,9 @@ def open_policy_applications_for_edit(
         components_page.open_component_for_configuration(app_component)
         return components_page
 
+    target_policy = resolve_policy_name(policy_name)
     policies_page = open_policies_page(page)
-    policies_page.open_policy_tab_edit_component(policy_name, "Applications")
+    policies_page.open_policy_tab_edit_component(target_policy, "Applications")
     return PolicyComponentsPage(page)
 
 
@@ -337,7 +426,7 @@ def orchestrate_kiosk_web(
     action: str,
     component_name: str | None = None,
     policy_name: str | None = None,
-    pin: str | None = "1234",
+    pin: str | None = None,
     enable_kiosk_if_off: bool = True,
     whitelisted_apps: tuple[str, ...] | list[str] = (),
     disable_schedule_if_on: bool = False,
@@ -348,23 +437,78 @@ def orchestrate_kiosk_web(
     create_if_missing: bool = False,
 ) -> object:
     """Single Web Kiosk orchestrator (ON/OFF check, enable, notifications, apps, schedule, Exit PIN)."""
+    resolved_pin = resolve_kiosk_web_pin(pin, prefer_default=(action == "default_pin"))
+    resolved_apps = whitelisted_apps or settings.test_data.kiosk_whitelisted_apps
+
     if action == "enable":
         return ensure_kiosk_component_configured(
             page,
             component_name=component_name,
-            whitelisted_apps=whitelisted_apps or ("Settings",),
-            pin=pin or "1234",
+            whitelisted_apps=resolved_apps,
+            pin=resolved_pin,
             touch_other_settings=touch_other_settings,
             disable_schedule_if_on=disable_schedule_if_on,
             create_if_missing=create_if_missing,
         )
+
+    if action == "enable_and_verify_version":
+        suffix = int(time.time())
+        target_component = resolve_kiosk_component_name(component_name) or ""
+        target_policy = (policy_name or "").strip() or os.getenv("POLICY_NAME", "").strip() or settings.test_data.policy_name
+        resolved_create = create_if_missing or (not target_component and not target_policy)
+        target_component = target_component or f"Automation-Kiosk-Comp-{suffix}"
+        target_policy = target_policy or f"Automation-Kiosk-Policy-{suffix}"
+
+        policies_page = open_policies_page(page, ensure_feature_phone=True)
+        version_before: str | None = None
+        if resolved_create:
+            policies_page.search_policy(target_policy)
+            pol_row = page.locator(f"//tbody/tr[.//td[@title='{target_policy}']]").first
+            try:
+                pol_row.wait_for(state="visible", timeout=3000)
+                version_before = policies_page.get_policy_version(target_policy)
+            except PlaywrightTimeoutError:
+                version_before = None
+        else:
+            version_before = policies_page.get_policy_version(target_policy)
+
+        components_page = open_policy_components_page(page, ensure_feature_phone=False)
+        resolved_comp, notif_enabled = components_page.toggle_kiosk_provisioning_setting(
+            name=target_component,
+            pin=resolved_pin,
+            whitelisted_apps=resolved_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
+            create_if_missing=resolved_create,
+        )
+        version_after = attach_component_and_get_policy_version(
+            page,
+            policy_name=target_policy,
+            component_name=resolved_comp,
+            component_type="Kiosk",
+            refresh_version=True,
+            create_if_missing=resolved_create,
+        )
+        assert version_after, f"Expected non-empty Policy Version for '{target_policy}'."
+        if version_before is not None:
+            assert version_after != version_before, (
+                f"Expected Policy '{target_policy}' version to change after Kiosk provisioning update, "
+                f"but remained {version_after!r}."
+            )
+        return {
+            "component": resolved_comp,
+            "policy": target_policy,
+            "pin": resolved_pin,
+            "show_notifications": notif_enabled,
+            "version_before": version_before,
+            "version_after": version_after,
+        }
 
     components_page = open_policy_components_page(page)
     if action == "check_state":
         comp_name, changed = components_page.check_kiosk_enabled_state(
             name=component_name,
             enable_if_off=enable_kiosk_if_off,
-            pin=pin or "1234",
+            pin=resolved_pin,
             expected_apps=whitelisted_apps or None,
         )
         if policy_name:
@@ -375,22 +519,22 @@ def orchestrate_kiosk_web(
         target_name = components_page.enable_kiosk_show_notifications(
             name=component_name,
             enable_kiosk_if_off=enable_kiosk_if_off,
-            pin=pin or "1234",
+            pin=resolved_pin,
             whitelisted_apps=whitelisted_apps,
             disable_schedule_if_on=disable_schedule_if_on,
         )
-        active_pin = getattr(components_page, "last_kiosk_exit_pin", "").strip() or (pin or "1234")
+        active_pin = getattr(components_page, "last_kiosk_exit_pin", "").strip() or resolved_pin
         return target_name, True, active_pin
 
     if action == "show_notifications_off":
         target_name, changed = components_page.disable_kiosk_show_notifications(
             name=component_name,
             enable_kiosk_if_off=enable_kiosk_if_off,
-            pin=pin or "1234",
+            pin=resolved_pin,
             whitelisted_apps=whitelisted_apps,
             disable_schedule_if_on=disable_schedule_if_on,
         )
-        active_pin = getattr(components_page, "last_kiosk_exit_pin", "").strip() or (pin or "1234")
+        active_pin = getattr(components_page, "last_kiosk_exit_pin", "").strip() or resolved_pin
         return target_name, changed, active_pin
 
     if action == "whitelisted_apps":
@@ -399,7 +543,7 @@ def orchestrate_kiosk_web(
             name=component_name,
             always_update=always_update,
             enable_kiosk_if_off=enable_kiosk_if_off,
-            pin=pin or "1234",
+            pin=resolved_pin,
             disable_schedule_if_on=disable_schedule_if_on,
         )
         if policy_name:
@@ -419,7 +563,7 @@ def orchestrate_kiosk_web(
             end_time=end_time,
             name=component_name,
             enable_kiosk_if_off=enable_kiosk_if_off,
-            pin=pin or "1234",
+            pin=resolved_pin,
             whitelisted_apps=whitelisted_apps,
         )
 
@@ -432,7 +576,6 @@ def orchestrate_kiosk_web(
         )
 
     if action in {"exit_pin", "default_pin"}:
-        resolved_pin = pin or "1234"
         if enable_kiosk_if_off or disable_schedule_if_on:
             return components_page.set_default_kiosk_exit_pin(
                 pin=resolved_pin,
@@ -507,14 +650,24 @@ def orchestrate_safeguard_web(
     *,
     mode: str,
     component_name: str | None = None,
-    pin: str = "1234",
+    pin: str | None = None,
     option_label: str | None = None,
     option_labels: list[str] | None = None,
-    pin_timeout: str = "0",
+    pin_timeout: str | None = None,
     policy_name: str | None = None,
     temp_name: str | None = None,
 ) -> tuple[str, object]:
     """Single Web Safe Guard & Factory Reset orchestrator backing Web and E2E tests."""
+    resolved_pin = resolve_safeguard_web_pin(
+        pin,
+        env_var="FACTORY_RESET_PIN" if mode == "factory_reset" else None,
+    )
+    resolved_timeout = (
+        (pin_timeout if pin_timeout is not None else "").strip()
+        or os.getenv("SAFEGUARD_PIN_TIMEOUT", "").strip()
+        or settings.test_data.safeguard_pin_timeout
+        or None
+    )
     if mode == "all_options_temp":
         target_name = temp_name or "Automation-SafeGuard-Check"
         options = run_on_temp_component(
@@ -523,7 +676,7 @@ def orchestrate_safeguard_web(
             component_name=target_name,
             action=lambda cp, comp_name: cp.verify_safeguard_options_accessible(
                 name=comp_name,
-                pin=pin,
+                pin=resolved_pin,
             ),
         )
         return target_name, options
@@ -532,7 +685,7 @@ def orchestrate_safeguard_web(
     if mode == "update_existing":
         comp_name, verified_options, new_timeout = components_page.update_existing_safeguard_component(
             name=component_name,
-            pin=pin,
+            pin=resolved_pin,
         )
         return comp_name, {"verified_options": verified_options, "timeout": new_timeout}
 
@@ -541,7 +694,7 @@ def orchestrate_safeguard_web(
         comp_name = components_page.enable_safeguard_profile_option(
             option_label=option_label,
             name=component_name,
-            pin=pin,
+            pin=resolved_pin,
         )
         return comp_name, option_label
 
@@ -550,8 +703,8 @@ def orchestrate_safeguard_web(
         comp_name, enabled = components_page.enable_safeguard_profile_options(
             option_labels=labels,
             name=component_name,
-            pin=pin,
-            pin_timeout=pin_timeout,
+            pin=resolved_pin,
+            pin_timeout=resolved_timeout,
         )
         if policy_name:
             policies_page = open_policies_page(page)
@@ -562,13 +715,13 @@ def orchestrate_safeguard_web(
         return comp_name, enabled
 
     if mode == "factory_reset":
-        comp_name = components_page.enable_factory_reset_with_pin(name=component_name, pin=pin)
-        return comp_name, pin
+        comp_name = components_page.enable_factory_reset_with_pin(name=component_name, pin=resolved_pin)
+        return comp_name, resolved_pin
 
     if mode == "random_timeout":
         comp_name, timeout_sec = components_page.set_random_safeguard_pin_timeout(
             name=component_name,
-            pin=pin,
+            pin=resolved_pin,
         )
         return comp_name, timeout_sec
 
@@ -588,7 +741,7 @@ def orchestrate_stealth_mode_web(
     *,
     mode: str,
     component_name: str | None = None,
-    policy_name: str = "dev",
+    policy_name: str | None = None,
     brightness_level: str | None = None,
     media_volume: str | None = None,
     slider_overrides: dict[str, str] | None = None,
@@ -607,10 +760,11 @@ def orchestrate_stealth_mode_web(
             slider_overrides=slider_overrides,
         )
     if mode == "locked_view_tc66":
+        target_policy = resolve_policy_name(policy_name)
         comp_name = components_page.enable_locked_stealth_mode(name=component_name)
         policies_page = open_policies_page(page)
         verified_tabs = policies_page.verify_policy_locked_stealth_and_safeguard_viewable(
-            policy_name=policy_name,
+            policy_name=target_policy,
             security_component_name=comp_name,
         )
         return comp_name, verified_tabs

@@ -1,11 +1,24 @@
+import os
 import random
 
 from playwright.sync_api import expect
 
+from config import settings
 from pages.base_page import log
 
 
 class SecurityComponentMixin:
+    @staticmethod
+    def _resolve_safeguard_pin(pin: str | None = None) -> str:
+        resolved = (
+            (pin or "").strip()
+            or os.getenv("SAFEGUARD_PIN", "").strip()
+            or os.getenv("SAFEGUARD_DEFAULT_PIN", "").strip()
+            or settings.test_data.safeguard_pin
+            or settings.test_data.safeguard_default_pin
+        )
+        assert resolved, "Set SAFEGUARD_PIN or SAFEGUARD_DEFAULT_PIN in .env."
+        return resolved
     def _init_security_locators(self, page) -> None:
         self.developer_options_section = page.locator("//div[text()='Developer Options Settings']")
         self.dev_enable_by_default = page.get_by_test_id("developerOptionsSettings.enableByDefault")
@@ -131,10 +144,11 @@ class SecurityComponentMixin:
     def verify_safeguard_options_accessible(
         self,
         name: str | None = None,
-        pin: str = "1234",
+        pin: str | None = None,
         rotate_timeout: bool = False,
     ) -> list[str]:
         """Enable Safe Guard and verify every Safe Guard setting and profile checkbox is accessible, save, and verify."""
+        resolved_pin = self._resolve_safeguard_pin(pin)
         self.expect_visible(self.safeguard_section, "Safe Guard Settings section")
         self.toggle_switch_on(self.safeguard_enable_by_default, "Enable Safe Guard by Default")
         verified: list[str] = ["Enable Safe Guard by Default"]
@@ -149,8 +163,8 @@ class SecurityComponentMixin:
         # Check text/range inputs first
         self.expect_visible(self.safeguard_pin_input, "Safe Guard PIN input")
         expect(self.safeguard_pin_input).to_be_enabled(timeout=self.timeout)
-        self.fill(self.safeguard_pin_input, pin, "Safe Guard PIN")
-        expect(self.safeguard_pin_input).to_have_value(pin, timeout=5000)
+        self.fill(self.safeguard_pin_input, resolved_pin, "Safe Guard PIN")
+        expect(self.safeguard_pin_input).to_have_value(resolved_pin, timeout=5000)
         verified.append("PIN*")
 
         self.expect_visible(self.safeguard_pin_timeout_slider, "Application PIN Timeout slider")
@@ -183,7 +197,7 @@ class SecurityComponentMixin:
             expect(self.safeguard_enable_by_default.locator("[role='switch']")).to_have_attribute(
                 "aria-checked", "true", timeout=5000
             )
-            expect(self.safeguard_pin_input).to_have_value(pin, timeout=5000)
+            expect(self.safeguard_pin_input).to_have_value(resolved_pin, timeout=5000)
             if target_timeout is not None:
                 expect(self.safeguard_pin_timeout_slider).to_have_value(target_timeout, timeout=5000)
             self.screenshot("safeguard_all_options_persisted")
@@ -203,11 +217,12 @@ class SecurityComponentMixin:
     def update_existing_safeguard_component(
         self,
         name: str | None = None,
-        pin: str = "1234",
+        pin: str | None = None,
     ) -> tuple[str, list[str], str]:
         """Open existing Security component `name` (or newest), enable all Safe Guard options, rotate PIN timeout, and Update."""
+        resolved_pin = self._resolve_safeguard_pin(pin)
         name = self._open_security_component(name)
-        verified = self.verify_safeguard_options_accessible(name=name, pin=pin, rotate_timeout=True)
+        verified = self.verify_safeguard_options_accessible(name=name, pin=resolved_pin, rotate_timeout=True)
         applied_timeout = self.safeguard_pin_timeout_slider.input_value().strip()
         return name, verified, applied_timeout
 
@@ -215,7 +230,7 @@ class SecurityComponentMixin:
         self,
         option_label: str,
         name: str | None = None,
-        pin: str = "1234",
+        pin: str | None = None,
     ) -> str:
         """Open Security component `name`, ensure Safe Guard + `option_label` ON with `pin`, Update, and verify persistence."""
         comp_name, _ = self.enable_safeguard_profile_options([option_label], name=name, pin=pin)
@@ -225,10 +240,11 @@ class SecurityComponentMixin:
         self,
         option_labels: list[str] | tuple[str, ...],
         name: str | None = None,
-        pin: str = "1234",
+        pin: str | None = None,
         pin_timeout: str | None = None,
     ) -> tuple[str, list[str]]:
         """Open Security component `name`, ensure Safe Guard + all `option_labels` ON (optionally setting `pin_timeout`), Update, and verify."""
+        resolved_pin = self._resolve_safeguard_pin(pin)
         labels = list(option_labels)
         unknown = [label for label in labels if label not in self.safeguard_profile_options]
         assert not unknown, (
@@ -238,8 +254,8 @@ class SecurityComponentMixin:
         name = self._open_security_component(name)
         self.toggle_switch_on(self.safeguard_enable_by_default, "Enable Safe Guard by Default")
         self.expect_visible(self.safeguard_pin_input, "Safe Guard PIN input")
-        self.fill(self.safeguard_pin_input, pin, "Safe Guard PIN")
-        expect(self.safeguard_pin_input).to_have_value(pin, timeout=5000)
+        self.fill(self.safeguard_pin_input, resolved_pin, "Safe Guard PIN")
+        expect(self.safeguard_pin_input).to_have_value(resolved_pin, timeout=5000)
 
         if pin_timeout is not None:
             self.expect_visible(self.safeguard_pin_timeout_slider, "Application PIN Timeout slider")
@@ -255,7 +271,7 @@ class SecurityComponentMixin:
         self.screenshot("safeguard_profile_option_enabled")
         self._save_and_reopen_security_component(name, "Safe Guard profile restriction(s)")
 
-        expect(self.safeguard_pin_input).to_have_value(pin, timeout=5000)
+        expect(self.safeguard_pin_input).to_have_value(resolved_pin, timeout=5000)
         if pin_timeout is not None:
             expect(self.safeguard_pin_timeout_slider).to_have_value(str(pin_timeout), timeout=5000)
         for label in labels:
@@ -267,10 +283,16 @@ class SecurityComponentMixin:
     def enable_factory_reset_with_pin(
         self,
         name: str | None = None,
-        pin: str = "1234",
+        pin: str | None = None,
         enable_pin_protection: bool = True,
     ) -> str:
         """Open Security component `name`, enable Factory Reset (and PIN protection if requested), Update, and verify."""
+        resolved_pin = (
+            (pin or "").strip()
+            or os.getenv("FACTORY_RESET_PIN", "").strip()
+            or settings.test_data.factory_reset_pin
+            or self._resolve_safeguard_pin()
+        )
         name = self._open_security_component(name)
         self.expect_visible(self.factory_reset_section, "Factory Reset Settings section")
         self.toggle_switch_on(self.factory_reset_enable, "Enable Factory Reset")
@@ -282,8 +304,8 @@ class SecurityComponentMixin:
             else:
                 self.check_if_unchecked(self.factory_reset_enable_pin, "Enable PIN protection for factory reset")
             self.expect_visible(self.factory_reset_pin_input, "Factory Reset PIN input")
-            self.fill(self.factory_reset_pin_input, pin, "Factory Reset PIN")
-            expect(self.factory_reset_pin_input).to_have_value(pin, timeout=5000)
+            self.fill(self.factory_reset_pin_input, resolved_pin, "Factory Reset PIN")
+            expect(self.factory_reset_pin_input).to_have_value(resolved_pin, timeout=5000)
 
         self.screenshot("factory_reset_configured")
         self.click(self.update_button, "Update button")
@@ -304,23 +326,24 @@ class SecurityComponentMixin:
                 )
             else:
                 expect(self.factory_reset_enable_pin.locator("span[class*='_checked_']")).to_have_count(1, timeout=5000)
-            expect(self.factory_reset_pin_input).to_have_value(pin, timeout=5000)
+            expect(self.factory_reset_pin_input).to_have_value(resolved_pin, timeout=5000)
         self.screenshot("factory_reset_persisted")
         return name
 
     def set_random_safeguard_pin_timeout(
         self,
         name: str | None = None,
-        pin: str = "1234",
+        pin: str | None = None,
     ) -> tuple[str, int]:
         """Open Security component `name`, set Safe Guard ON with `pin` and a random Application PIN Timeout, Update, and verify."""
+        resolved_pin = self._resolve_safeguard_pin(pin)
         name = self._open_security_component(name)
         self.expect_visible(self.safeguard_section, "Safe Guard Settings section")
         self.toggle_switch_on(self.safeguard_enable_by_default, "Enable Safe Guard by Default")
 
         self.expect_visible(self.safeguard_pin_input, "Safe Guard PIN input")
-        self.fill(self.safeguard_pin_input, pin, "Safe Guard PIN")
-        expect(self.safeguard_pin_input).to_have_value(pin, timeout=5000)
+        self.fill(self.safeguard_pin_input, resolved_pin, "Safe Guard PIN")
+        expect(self.safeguard_pin_input).to_have_value(resolved_pin, timeout=5000)
 
         self.expect_visible(self.safeguard_pin_timeout_slider, "Application PIN Timeout slider")
         current_val = self.safeguard_pin_timeout_slider.input_value()
@@ -344,7 +367,7 @@ class SecurityComponentMixin:
         expect(self.safeguard_enable_by_default.locator("[role='switch']")).to_have_attribute(
             "aria-checked", "true", timeout=5000
         )
-        expect(self.safeguard_pin_input).to_have_value(pin, timeout=5000)
+        expect(self.safeguard_pin_input).to_have_value(resolved_pin, timeout=5000)
         expect(self.safeguard_pin_timeout_slider).to_have_value(str(new_timeout), timeout=5000)
         self.screenshot("safeguard_random_pin_timeout_persisted")
         return name, new_timeout

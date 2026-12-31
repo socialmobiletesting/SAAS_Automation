@@ -1,13 +1,35 @@
+import os
 import random
 import re
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
+from config import settings
 from pages.base_page import log
 
 
 class KioskComponentMixin:
+    @staticmethod
+    def _resolve_kiosk_pin(pin: str | None = None) -> str:
+        resolved = (
+            (pin or "").strip()
+            or os.getenv("KIOSK_EXIT_PIN", "").strip()
+            or os.getenv("KIOSK_DEFAULT_PIN", "").strip()
+            or settings.test_data.kiosk_exit_pin
+            or settings.test_data.kiosk_default_pin
+        )
+        assert resolved, "Set KIOSK_EXIT_PIN or KIOSK_DEFAULT_PIN in .env."
+        return resolved
+
+    @staticmethod
+    def _resolve_kiosk_apps(whitelisted_apps: tuple[str, ...] | list[str] | None = None) -> list[str]:
+        if whitelisted_apps is not None:
+            return [app.strip() for app in whitelisted_apps if app.strip()]
+        raw = os.getenv("KIOSK_WHITELISTED_APPS", "").strip()
+        if raw:
+            return [app.strip() for app in raw.split(",") if app.strip()]
+        return list(settings.test_data.kiosk_whitelisted_apps)
     def _init_kiosk_locators(self, page) -> None:
         # Kiosk component locators
         self.kiosk_enable_checkbox = page.get_by_test_id("kioskSettings.enableKiosk")
@@ -49,12 +71,14 @@ class KioskComponentMixin:
 
     def enable_kiosk_mode(
         self,
-        whitelisted_apps: tuple[str, ...] | list[str] = ("Settings",),
-        pin: str = "1234",
+        whitelisted_apps: tuple[str, ...] | list[str] | None = None,
+        pin: str | None = None,
         touch_other_settings: bool = True,
         disable_schedule_if_on: bool = False,
     ) -> None:
-        """Ensure Kiosk Mode is ON with `pin`. Skips PIN/Update if already ON with matching PIN."""
+        """Ensure Kiosk Mode is ON with `pin` (from arg or `.env`). Skips PIN/Update if already ON with matching PIN."""
+        resolved_pin = self._resolve_kiosk_pin(pin)
+        resolved_apps = self._resolve_kiosk_apps(whitelisted_apps)
         self.expect_visible(self.kiosk_enable_checkbox, "Enable Kiosk checkbox")
         kiosk_was_off = self.kiosk_enable_checkbox.locator("span[class*='_unchecked_']").count() > 0
         if kiosk_was_off:
@@ -64,14 +88,14 @@ class KioskComponentMixin:
 
         self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
         current_pin = self.kiosk_pin_input.input_value().strip()
-        needs_pin_update = kiosk_was_off or current_pin != pin or schedule_changed
-        if kiosk_was_off or current_pin != pin:
-            self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
+        needs_pin_update = kiosk_was_off or current_pin != resolved_pin or schedule_changed
+        if kiosk_was_off or current_pin != resolved_pin:
+            self.fill(self.kiosk_pin_input, resolved_pin, "Kiosk Mode Exit PIN")
         else:
-            log.info(f"Kiosk Mode Exit PIN is already '{pin}' — OK, no change needed.")
+            log.info(f"Kiosk Mode Exit PIN is already '{resolved_pin}' — OK, no change needed.")
 
         if touch_other_settings:
-            self._ensure_kiosk_apps_selected(whitelisted_apps)
+            self._ensure_kiosk_apps_selected(resolved_apps)
 
         self.screenshot("kiosk_component_configured")
         if needs_pin_update or (touch_other_settings and self.update_button.is_enabled()):
@@ -79,8 +103,8 @@ class KioskComponentMixin:
             self.page.wait_for_timeout(1000)
 
             if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
-                if not touch_other_settings and whitelisted_apps:
-                    self._ensure_kiosk_apps_selected(whitelisted_apps)
+                if not touch_other_settings and resolved_apps:
+                    self._ensure_kiosk_apps_selected(resolved_apps)
                     self.click(self.update_button, "Update button")
                     self.page.wait_for_timeout(1000)
                 if self.form_error_banner.count() > 0 and self.form_error_banner.first.is_visible():
@@ -173,10 +197,22 @@ class KioskComponentMixin:
         """Open Kiosk component `name` (or the latest Kiosk component) and assert Show Notifications is unchecked."""
         return self._verify_kiosk_show_notifications_state(name, expected_enabled=False)
 
-    def _open_and_enable_kiosk_if_off(self, name: str | None = None, pin: str = "1234") -> tuple[str, bool]:
-        """Open Kiosk component `name` (or newest Kiosk row) and enable Kiosk (+ fill empty PIN) if OFF."""
+    def _open_and_enable_kiosk_if_off(
+        self,
+        name: str | None = None,
+        pin: str | None = None,
+        create_if_missing: bool = False,
+    ) -> tuple[str, bool]:
+        """Open Kiosk component `name` (creating if missing when requested, or newest Kiosk row) and enable Kiosk if OFF."""
+        resolved_pin = self._resolve_kiosk_pin(pin)
         if name:
             self.search_security_component_name(name)
+            if create_if_missing:
+                comp_row = self.page.locator(f"//tr[.//td[@title='{name}']]").first
+                try:
+                    comp_row.wait_for(state="visible", timeout=3000)
+                except PlaywrightTimeoutError:
+                    self.create_kiosk_component(name)
             self.open_component_for_configuration(name)
         else:
             name = self.open_first_kiosk_component()
@@ -185,7 +221,7 @@ class KioskComponentMixin:
             self.check_if_unchecked(self.kiosk_enable_checkbox, "Enable Kiosk")
             self.expect_visible(self.kiosk_pin_input, "Kiosk Mode Exit PIN input")
             if not self.kiosk_pin_input.input_value().strip():
-                self.fill(self.kiosk_pin_input, pin, "Kiosk Mode Exit PIN")
+                self.fill(self.kiosk_pin_input, resolved_pin, "Kiosk Mode Exit PIN")
             self.last_kiosk_exit_pin = self.kiosk_pin_input.input_value().strip()
             return name, True
         if self.kiosk_pin_input.is_visible():
@@ -195,16 +231,21 @@ class KioskComponentMixin:
     def _set_kiosk_show_notifications(
         self,
         *,
-        target_enabled: bool,
+        target_enabled: bool | None,
         name: str | None = None,
         enable_kiosk_if_off: bool = False,
-        pin: str = "1234",
+        pin: str | None = None,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
         disable_schedule_if_on: bool = False,
+        create_if_missing: bool = False,
     ) -> tuple[str, bool]:
-        """Open Kiosk component `name`, ensure Show Notifications is `target_enabled`, save if changed, and verify."""
+        """Open Kiosk component `name`, set Show Notifications (`None` toggles current state), save if changed, and verify."""
         if enable_kiosk_if_off:
-            name, kiosk_changed = self._open_and_enable_kiosk_if_off(name, pin)
+            name, kiosk_changed = self._open_and_enable_kiosk_if_off(
+                name,
+                pin,
+                create_if_missing=create_if_missing,
+            )
         else:
             name = self._open_and_assert_kiosk_enabled(name)
             kiosk_changed = False
@@ -214,15 +255,17 @@ class KioskComponentMixin:
 
         self.expect_visible(self.kiosk_show_notifications_checkbox, "Show Notifications checkbox")
         was_enabled = self.kiosk_show_notifications_checkbox.locator("span[class*='_checked_']").count() > 0
+        desired_enabled = (not was_enabled) if target_enabled is None else target_enabled
+        self.last_show_notifications_enabled = desired_enabled
         notif_changed = False
 
-        if target_enabled and not was_enabled:
+        if desired_enabled and not was_enabled:
             self.check_if_unchecked(self.kiosk_show_notifications_checkbox, "Show Notifications")
             expect(
                 self.kiosk_show_notifications_checkbox.locator("span[class*='_checked_']")
             ).to_have_count(1, timeout=5000)
             notif_changed = True
-        elif not target_enabled and was_enabled:
+        elif not desired_enabled and was_enabled:
             self.uncheck_if_checked(self.kiosk_show_notifications_checkbox, "Show Notifications")
             expect(
                 self.kiosk_show_notifications_checkbox.locator("span[class*='_unchecked_']")
@@ -232,10 +275,10 @@ class KioskComponentMixin:
             log.info(
                 "Kiosk 'Show Notifications' in '%s' is already %s — leaving as-is.",
                 name,
-                "ON" if target_enabled else "OFF (Show None)",
+                "ON" if desired_enabled else "OFF (Show None)",
             )
 
-        self.screenshot(f"kiosk_show_notifications_{'enabled' if target_enabled else 'disabled'}")
+        self.screenshot(f"kiosk_show_notifications_{'enabled' if desired_enabled else 'disabled'}")
         if kiosk_changed or notif_changed:
             self.click(self.update_button, "Update button")
             self.page.wait_for_timeout(1000)
@@ -249,17 +292,40 @@ class KioskComponentMixin:
                         f"Failed to save Kiosk Show Notifications: {self.form_error_banner.first.inner_text()}"
                     )
             self.expect_visible(self.heading, "Policy Components heading after Update")
-            self._verify_kiosk_show_notifications_state(name, expected_enabled=target_enabled)
+            self._verify_kiosk_show_notifications_state(name, expected_enabled=desired_enabled)
         else:
             self.menu.open_policy_components()
             self.expect_visible(self.heading, "Policy Components heading (no changes needed)")
         return name, notif_changed
 
+    def toggle_kiosk_provisioning_setting(
+        self,
+        name: str | None = None,
+        pin: str | None = None,
+        whitelisted_apps: tuple[str, ...] | list[str] = (),
+        disable_schedule_if_on: bool = False,
+        create_if_missing: bool = False,
+    ) -> tuple[str, bool]:
+        """
+        TC-51 (Web): Access Kiosk component `name`, enable Kiosk if OFF (else keep ON),
+        toggle Show Notifications so a real Update is saved, and return `(component_name, new_notif_state)`.
+        """
+        comp_name, _ = self._set_kiosk_show_notifications(
+            target_enabled=None,
+            name=name,
+            enable_kiosk_if_off=True,
+            pin=pin,
+            whitelisted_apps=whitelisted_apps,
+            disable_schedule_if_on=disable_schedule_if_on,
+            create_if_missing=create_if_missing,
+        )
+        return comp_name, self.last_show_notifications_enabled
+
     def enable_kiosk_show_notifications(
         self,
         name: str | None = None,
         enable_kiosk_if_off: bool = False,
-        pin: str = "1234",
+        pin: str | None = None,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
         disable_schedule_if_on: bool = False,
     ) -> str:
@@ -278,7 +344,7 @@ class KioskComponentMixin:
         self,
         name: str | None = None,
         enable_kiosk_if_off: bool = False,
-        pin: str = "1234",
+        pin: str | None = None,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
         disable_schedule_if_on: bool = False,
     ) -> tuple[str, bool]:
@@ -354,7 +420,7 @@ class KioskComponentMixin:
         end_time: str,
         name: str | None = None,
         enable_kiosk_if_off: bool = False,
-        pin: str = "1234",
+        pin: str | None = None,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
     ) -> str:
         """Open Kiosk component `name`, enable Kiosk (if `enable_kiosk_if_off`) + Schedule ON, set Start/End times, and verify."""
@@ -402,7 +468,7 @@ class KioskComponentMixin:
     ) -> tuple[str, str, str]:
         """Open Kiosk component, optionally enable Kiosk / disable schedule, set `pin` (or random 4-digit != current), save, and verify."""
         if enable_kiosk_if_off:
-            name, _ = self._open_and_enable_kiosk_if_off(name, pin or "1234")
+            name, _ = self._open_and_enable_kiosk_if_off(name, pin or self._resolve_kiosk_pin())
         else:
             name = self._open_and_assert_kiosk_enabled(name)
 
@@ -459,16 +525,17 @@ class KioskComponentMixin:
 
     def set_default_kiosk_exit_pin(
         self,
-        pin: str = "1234",
+        pin: str | None = None,
         name: str | None = None,
         enable_kiosk_if_off: bool = True,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
         disable_schedule_if_on: bool = True,
     ) -> tuple[str, str, str]:
-        """Check current Exit PIN, ensure Kiosk ON and default `pin` (1234) is set, saved, and verified."""
+        """Check current Exit PIN, ensure Kiosk ON and default `pin` (from `.env`) is set, saved, and verified."""
+        resolved_pin = self._resolve_kiosk_pin(pin)
         return self._save_kiosk_exit_pin(
             name=name,
-            pin=pin,
+            pin=resolved_pin,
             enable_kiosk_if_off=enable_kiosk_if_off,
             whitelisted_apps=whitelisted_apps,
             disable_schedule_if_on=disable_schedule_if_on,
@@ -544,7 +611,7 @@ class KioskComponentMixin:
         name: str | None = None,
         always_update: bool = False,
         enable_kiosk_if_off: bool = False,
-        pin: str = "1234",
+        pin: str | None = None,
         disable_schedule_if_on: bool = False,
     ) -> str:
         """Ensure Kiosk is ON (enabling if `enable_kiosk_if_off=True`), add any missing `whitelisted_apps`, save, and verify."""

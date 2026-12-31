@@ -1,9 +1,27 @@
+import os
 import re
 
 from playwright.sync_api import expect
 
+from config import settings
+
 
 class ApplicationsComponentMixin:
+    @staticmethod
+    def _resolve_app_target(app_package: str | None = None, app_label: str | None = None) -> tuple[str, str]:
+        pkg = (
+            (app_package or "").strip()
+            or os.getenv("SAFEGUARD_APP_PACKAGE", "").strip()
+            or settings.test_data.safeguard_app_package
+        )
+        label = (
+            (app_label or "").strip()
+            or os.getenv("SAFEGUARD_APP_NAME", "").strip()
+            or settings.test_data.safeguard_app_name
+        )
+        assert pkg and label, "Set SAFEGUARD_APP_PACKAGE and SAFEGUARD_APP_NAME in .env."
+        return pkg, label
+
     def _init_applications_locators(self, page) -> None:
         # Applications (Application component) locators
         self.applications_accordion_header = page.locator("div[class*='_header_']:has-text('Applications (')").first
@@ -12,10 +30,11 @@ class ApplicationsComponentMixin:
 
     def _expand_and_locate_app_safeguard(
         self,
-        app_package: str = "org.codeaurora.dialer",
-        app_label: str = "Phone",
+        app_package: str | None = None,
+        app_label: str | None = None,
     ):
         """Expand Applications accordion, locate `app_package` / `app_label` (or fail), expand its row, and return the Enable Safe Guard checkbox."""
+        app_package, app_label = self._resolve_app_target(app_package, app_label)
         if not self.applications_table_wrapper.is_visible():
             self.expect_visible(self.applications_accordion_header, "Applications accordion header")
             self.click(self.applications_accordion_header, "Applications accordion header")
@@ -46,10 +65,11 @@ class ApplicationsComponentMixin:
 
     def enable_application_safeguard(
         self,
-        app_package: str = "org.codeaurora.dialer",
-        app_label: str = "Phone",
+        app_package: str | None = None,
+        app_label: str | None = None,
     ) -> str:
         """On the currently open Applications component edit page, enable Safe Guard for `app_package`, Update, and verify persistence."""
+        app_package, app_label = self._resolve_app_target(app_package, app_label)
         comp_name = self.page.locator("h1").first.inner_text().strip()
         safeguard_checkbox = self._expand_and_locate_app_safeguard(app_package=app_package, app_label=app_label)
         self.check_if_unchecked(safeguard_checkbox, f"{app_label} ({app_package}) 'Enable Safe Guard'")
@@ -77,7 +97,8 @@ class ApplicationsComponentMixin:
         page_size: str = "200",
     ) -> tuple[str, dict[str, str], int]:
         """Expand Applications accordion, set Page Size to `page_size` (200), and verify `expected_apps` appear."""
-        targets = expected_apps or ["NEXA SCOUT", "Settings"]
+        targets = expected_apps or list(settings.test_data.kiosk_whitelisted_apps)
+        assert targets, "Set KIOSK_WHITELISTED_APPS in .env."
         comp_name = self.page.locator("h1").first.inner_text().strip()
         if not self.applications_table_wrapper.is_visible():
             self.expect_visible(self.applications_accordion_header, "Applications accordion header")
