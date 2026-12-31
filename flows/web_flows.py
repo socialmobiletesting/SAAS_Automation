@@ -10,6 +10,8 @@ Each section follows the exact same feature layout:
 
 from collections.abc import Callable
 import os
+import re
+import sys
 import time
 from typing import Any, TypeVar
 
@@ -168,6 +170,36 @@ def resolve_safeguard_web_pin(
     resolved = next((val for val in ((pin or "").strip(), explicit_env, extra_setting, *tail) if val), "")
     assert resolved, f"Set {env_var or 'SAFEGUARD_PIN'} or SAFEGUARD_DEFAULT_PIN in .env."
     return resolved
+
+
+def resolve_kiosk_schedule_times(
+    start_time: str | None = None,
+    end_time: str | None = None,
+) -> tuple[str, str]:
+    """Resolve Kiosk Start/End times (24-hour 'HH:MM') from args, `.env`, or interactive prompt if blank."""
+    start = (
+        (start_time or "").strip()
+        or os.getenv("KIOSK_START_TIME", "").strip()
+        or settings.test_data.kiosk_start_time
+    )
+    end = (
+        (end_time or "").strip()
+        or os.getenv("KIOSK_END_TIME", "").strip()
+        or settings.test_data.kiosk_end_time
+    )
+    if (not start or not end) and sys.stdin and sys.stdin.isatty():
+        if not start:
+            start = input("Enter Kiosk Start Time (24-hour HH:MM, e.g. 12:15): ").strip()
+        if not end:
+            end = input("Enter Kiosk End Time (24-hour HH:MM, e.g. 12:20): ").strip()
+    assert start and end, (
+        "Set KIOSK_START_TIME and KIOSK_END_TIME (24-hour 'HH:MM', e.g. '12:15' and '12:20') in .env."
+    )
+    for label, val in (("KIOSK_START_TIME", start), ("KIOSK_END_TIME", end)):
+        assert re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", val), (
+            f"{label} must be 24-hour 'HH:MM', got {val!r}."
+        )
+    return start, end
 
 
 def resolve_contact_transfer_file(file_or_path: str | None = None) -> str | None:
@@ -567,15 +599,25 @@ def orchestrate_kiosk_web(
         return target_name
 
     if action == "schedule":
-        assert start_time and end_time, "start_time and end_time are required for Kiosk action='schedule'."
-        return components_page.set_kiosk_schedule_times(
-            start_time=start_time,
-            end_time=end_time,
+        resolved_start, resolved_end = resolve_kiosk_schedule_times(start_time, end_time)
+        target_name = components_page.set_kiosk_schedule_times(
+            start_time=resolved_start,
+            end_time=resolved_end,
             name=component_name,
             enable_kiosk_if_off=enable_kiosk_if_off,
             pin=resolved_pin,
-            whitelisted_apps=whitelisted_apps,
+            whitelisted_apps=resolved_apps,
+            ensure_apps=ensure_apps,
         )
+        if policy_name:
+            attach_component_and_get_policy_version(
+                page,
+                policy_name=policy_name,
+                component_name=target_name,
+                component_type="Kiosk",
+                refresh_version=True,
+            )
+        return target_name
 
     if action == "random_pin":
         return components_page.set_random_kiosk_exit_pin(

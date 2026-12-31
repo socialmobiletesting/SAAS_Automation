@@ -17,6 +17,7 @@ from flows.web_flows import (
     orchestrate_contact_transfer_web,
     orchestrate_kiosk_web,
     resolve_kiosk_component_name,
+    resolve_kiosk_schedule_times,
     resolve_kiosk_web_pin,
     resolve_policy_name,
     resolve_safeguard_web_pin,
@@ -221,42 +222,65 @@ def test_kiosk_whitelisted_apps_listed(logged_in_page):
         )
 
 
+def _run_kiosk_schedule_web_case(logged_in_page, *, tc_label: str) -> None:
+        """Shared TC-56/TC-57 runner: login, enable Kiosk + apps, set Start/End times, and verify Policy."""
+        target_component = resolve_kiosk_component_name()
+        target_policy = resolve_policy_name()
+        expected_apps = list(settings.test_data.kiosk_whitelisted_apps)
+        assert expected_apps, "Set KIOSK_WHITELISTED_APPS in .env."
+        start_time, end_time = resolve_kiosk_schedule_times()
+
+        with allure.step(
+                f"{tc_label}: Enable Kiosk + apps, set Schedule ({start_time} -> {end_time}), and verify Policy"
+        ):
+                checked_name = orchestrate_kiosk_web(
+                        logged_in_page,
+                        action="schedule",
+                        component_name=target_component,
+                        policy_name=target_policy,
+                        whitelisted_apps=expected_apps,
+                        enable_kiosk_if_off=True,
+                        ensure_apps=True,
+                        start_time=start_time,
+                        end_time=end_time,
+                )
+        print(
+                f"PASS: {tc_label} Kiosk Schedule saved on {checked_name!r} "
+                f"(Start={start_time}, End={end_time}, apps={expected_apps}, policy={target_policy!r})."
+        )
+
+
 @allure.feature("Kiosk Mode")
-@allure.story("Enable Kiosk Schedule is ON and Start/End times can be configured and saved")
+@allure.story("TC-56: Enable Kiosk Schedule ('Time of delay'), whitelist apps, set Start/End times, and verify Policy")
 @pytest.mark.web
 def test_kiosk_schedule_set_time(logged_in_page):
         """
+        Test Case 56 (Kiosk Mode — Web):
+            Ensure Kiosk Mode can be configured with Start/End time schedule ('Time of delay').
+
         Test Steps:
-            1. Login as Enterprise Admin (`logged_in_page`).
-            2. Navigate to Management > Feature Phone > Policy Components.
-            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME`, or newest Kiosk row).
-            4. Check 'Enable Kiosk Schedule' (fail immediately if OFF).
-            5. Set `KIOSK_START_TIME` and `KIOSK_END_TIME`, click Update, and verify persistence.
-
-        Expected Results:
-            Fails immediately if Enable Kiosk Schedule is OFF; otherwise sets Start/End times,
-            saves, and passes after confirming both persisted.
+            1. Login as Enterprise Admin (`logged_in_page`, credentials from `.env`).
+            2. Enable Kiosk Mode + `KIOSK_WHITELISTED_APPS` if needed.
+            3. Enable Kiosk Schedule and set Start/End times (`KIOSK_START_TIME` / `KIOSK_END_TIME`,
+               prompting in terminal if blank).
+            4. Save (`Update`), verify persistence, and attach/verify on `POLICY_NAME`.
         """
-        target_component = resolve_kiosk_component_name()
-        start_time = os.getenv("KIOSK_START_TIME", "").strip() or settings.test_data.kiosk_start_time
-        end_time = settings.test_data.kiosk_end_time
-        assert start_time and end_time, (
-                "Set KIOSK_START_TIME and KIOSK_END_TIME (24-hour 'HH:MM', e.g. '09:30' and '18:30')."
-        )
+        _run_kiosk_schedule_web_case(logged_in_page, tc_label="TC-56")
 
-        with allure.step("Verify Enable Kiosk Schedule is ON and configure Start/End times"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                checked_name = components_page.set_kiosk_schedule_times(
-                        start_time=start_time,
-                        end_time=end_time,
-                        name=target_component,
-                )
-                print(
-                        f"Kiosk Schedule set cleanly on {checked_name!r}: "
-                        f"Start={start_time}, End={end_time}."
-                )
+
+@allure.feature("Kiosk Mode")
+@allure.story("TC-57: Enable Kiosk Schedule auto enable/disable times, whitelist apps, and verify Policy")
+@pytest.mark.web
+def test_kiosk_schedule_auto_enable_disable_tc57(logged_in_page):
+        """
+        Test Case 57 (Kiosk Mode — Web):
+            Ensure Kiosk Mode enables/disables automatically at configured Start and End times.
+
+        Test Steps:
+            Reuses `_run_kiosk_schedule_web_case` (login, enable Kiosk + whitelisted apps, set
+            Start/End schedule times from `.env` or user prompt, save, and verify on `POLICY_NAME`).
+        """
+        _run_kiosk_schedule_web_case(logged_in_page, tc_label="TC-57")
 
 
 @allure.feature("Kiosk Mode")

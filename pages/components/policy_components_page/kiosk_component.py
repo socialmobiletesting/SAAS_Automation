@@ -433,12 +433,16 @@ class KioskComponentMixin:
         enable_kiosk_if_off: bool = False,
         pin: str | None = None,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
+        ensure_apps: bool = False,
     ) -> str:
-        """Open Kiosk component `name`, enable Kiosk (if `enable_kiosk_if_off`) + Schedule ON, set Start/End times, and verify."""
+        """Open Kiosk component `name`, enable Kiosk (if `enable_kiosk_if_off`), optionally ensure `whitelisted_apps`, turn Schedule ON, set Start/End times, and verify."""
         if enable_kiosk_if_off:
             name, _ = self._open_and_enable_kiosk_if_off(name, pin)
         else:
             name = self._open_and_assert_kiosk_enabled(name)
+
+        if ensure_apps and whitelisted_apps:
+            self._ensure_kiosk_apps_selected(whitelisted_apps)
 
         self.expect_visible(self.kiosk_schedule_switch, "Enable Kiosk Schedule switch")
         switch_el = self.kiosk_schedule_switch.locator("[role='switch']")
