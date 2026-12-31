@@ -283,69 +283,49 @@ def test_kiosk_schedule_auto_enable_disable_tc57(logged_in_page):
         _run_kiosk_schedule_web_case(logged_in_page, tc_label="TC-57")
 
 
+def _run_kiosk_pin_web_case(logged_in_page, *, tc_label: str, action: str) -> None:
+        """Shared TC-58/TC-59 runner: login, access Kiosk + apps, change Exit PIN, click Update, and verify."""
+        target_component = resolve_kiosk_component_name()
+        expected_apps = list(settings.test_data.kiosk_whitelisted_apps)
+        assert expected_apps, "Set KIOSK_WHITELISTED_APPS in .env."
+
+        with allure.step(f"{tc_label}: Access Kiosk + apps, run {action!r}, click Update, and verify"):
+                checked_name, old_pin, new_pin = orchestrate_kiosk_web(
+                        logged_in_page,
+                        action=action,
+                        component_name=target_component,
+                        whitelisted_apps=expected_apps,
+                        enable_kiosk_if_off=True,
+                        ensure_apps=True,
+                )
+        print(
+                f"PASS: {tc_label} Kiosk Exit PIN updated ({old_pin!r} -> {new_pin!r}) "
+                f"on component {checked_name!r}, apps={expected_apps}."
+        )
+
+
 @allure.feature("Kiosk Mode")
-@allure.story("TC-58: Enable Kiosk if OFF, set a random Exit PIN, update, and verify persistence")
+@allure.story("TC-58: Access Kiosk + apps, change Exit PIN to a random 4-digit PIN, update, and verify")
 @pytest.mark.web
 def test_kiosk_set_exit_pin(logged_in_page):
         """
-        Test Steps (TC 58):
-            1. Login as Enterprise Admin (`logged_in_page`).
-            2. Navigate to Management > Feature Phone > Policy Components.
-            3. Open target Kiosk component (`KIOSK_COMPONENT_NAME` or newest Kiosk row).
-            4. If 'Enable Kiosk' is OFF, turn it ON; generate a new random 4-digit PIN
-               different from the current Exit PIN, click Update, and verify persistence.
-
-        Expected Results:
-            Random Exit PIN is saved and verified upon reopening the component.
+        Test Case 58 (Kiosk Mode — Web):
+            Login, access Kiosk + whitelisted apps, change Exit PIN to a random 4-digit PIN,
+            click Update, and verify persistence.
         """
-        target_component = resolve_kiosk_component_name()
-
-        with allure.step("Open Kiosk component, ensure ON, set random Exit PIN, update, and verify"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                checked_name, old_pin, new_pin = components_page.set_random_kiosk_exit_pin(
-                        name=target_component,
-                        enable_kiosk_if_off=True,
-                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
-                )
-                print(
-                        f"Kiosk Mode Exit PIN updated randomly ({old_pin!r} -> {new_pin!r}) "
-                        f"on component {checked_name!r}."
-                )
+        _run_kiosk_pin_web_case(logged_in_page, tc_label="TC-58", action="random_pin")
 
 
 @allure.feature("Kiosk Mode")
-@allure.story("Kiosk mode default PIN is set to KIOSK_DEFAULT_PIN (1234) and verified on web")
+@allure.story("TC-59: Access Kiosk + apps, set default Exit PIN from .env (1234), update, and verify")
 @pytest.mark.web
 def test_kiosk_default_pin(logged_in_page):
         """
-        Test Steps (TC 59):
-            1. Login as Enterprise Admin (`logged_in_page`).
-            2. Navigate to Management > Feature Phone > Policy Components.
-            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME`, or newest Kiosk row).
-            4. Verify 'Enable Kiosk' is ON (fail immediately if OFF).
-            5. Set `Kiosk Mode Exit PIN*` to `KIOSK_DEFAULT_PIN` (default '1234' from env),
-               click Update, and verify the default PIN is shown after reopening.
-
-        Expected Results:
-            Fails immediately if Enable Kiosk is OFF; otherwise saves `KIOSK_DEFAULT_PIN`
-            and passes after confirming it is displayed on the component.
+        Test Case 59 (Kiosk Mode — Web):
+            Login, access Kiosk + whitelisted apps, set Exit PIN to `KIOSK_DEFAULT_PIN`
+            from `.env` (`1234`), click Update, and verify persistence.
         """
-        target_component = resolve_kiosk_component_name()
-        default_pin = resolve_kiosk_web_pin(prefer_default=True)
-
-        with allure.step("Verify Enable Kiosk is ON and set/verify Kiosk default PIN"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                checked_name = components_page.set_kiosk_exit_pin(
-                        pin=default_pin,
-                        name=target_component,
-                )
-                print(
-                        f"Kiosk default PIN {default_pin!r} is set and verified on component {checked_name!r}."
-                )
+        _run_kiosk_pin_web_case(logged_in_page, tc_label="TC-59", action="default_pin")
 
                              ######contact transfer######
 

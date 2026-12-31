@@ -619,31 +619,33 @@ def orchestrate_kiosk_web(
             )
         return target_name
 
-    if action == "random_pin":
-        return components_page.set_random_kiosk_exit_pin(
-            name=component_name,
-            enable_kiosk_if_off=enable_kiosk_if_off,
-            whitelisted_apps=whitelisted_apps,
-            disable_schedule_if_on=disable_schedule_if_on,
-        )
-
-    if action in {"exit_pin", "default_pin"}:
-        if enable_kiosk_if_off or disable_schedule_if_on:
-            return components_page.set_default_kiosk_exit_pin(
+    if action in {"random_pin", "exit_pin", "default_pin"}:
+        if action == "random_pin":
+            target_name, old_pin, saved_pin = components_page.set_random_kiosk_exit_pin(
+                name=component_name,
+                enable_kiosk_if_off=enable_kiosk_if_off,
+                whitelisted_apps=resolved_apps,
+                disable_schedule_if_on=disable_schedule_if_on,
+                ensure_apps=ensure_apps,
+            )
+        else:
+            target_name, old_pin, saved_pin = components_page.set_default_kiosk_exit_pin(
                 pin=resolved_pin,
                 name=component_name,
                 enable_kiosk_if_off=enable_kiosk_if_off,
-                whitelisted_apps=whitelisted_apps,
+                whitelisted_apps=resolved_apps,
                 disable_schedule_if_on=disable_schedule_if_on,
+                ensure_apps=ensure_apps,
             )
-        comp_name = components_page.set_kiosk_exit_pin(
-            pin=resolved_pin,
-            name=component_name,
-            enable_kiosk_if_off=False,
-            whitelisted_apps=whitelisted_apps,
-            disable_schedule_if_on=False,
-        )
-        return comp_name, "", resolved_pin
+        if policy_name:
+            attach_component_and_get_policy_version(
+                page,
+                policy_name=policy_name,
+                component_name=target_name,
+                component_type="Kiosk",
+                refresh_version=True,
+            )
+        return target_name, old_pin, saved_pin
 
     raise ValueError(f"Unsupported Web Kiosk orchestrate action: {action!r}")
 

@@ -169,11 +169,11 @@ pytest tests/web/test_webapp.py::test_kiosk_schedule_set_time -q -s
 "Kiosk Mode (TC 57): Auto enable/disable schedule Start & End times + apps and verify Policy (uses .env or terminal prompt)"
 pytest tests/web/test_webapp.py::test_kiosk_schedule_auto_enable_disable_tc57 -q -s
 
-"Kiosk Mode (TC 58): Open Kiosk component, turn Kiosk ON if OFF, set random Exit PIN, Update & verify via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_set_exit_pin -q -s
+"Kiosk Mode (TC 58): Access Kiosk + apps, change Exit PIN to random 4 digits, Update & verify (uses .env)"
+pytest tests/web/test_webapp.py::test_kiosk_set_exit_pin -q -s
 
-"Kiosk Mode (TC 59): Verify and set default Kiosk Exit PIN (1234) via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:KIOSK_DEFAULT_PIN="1234"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_default_pin -q -s
+"Kiosk Mode (TC 59): Access Kiosk + apps, set default Exit PIN (KIOSK_DEFAULT_PIN=1234 from .env), Update & verify"
+pytest tests/web/test_webapp.py::test_kiosk_default_pin -q -s
 
 
 --- Contact Transfer (Web) ---
