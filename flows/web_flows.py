@@ -516,15 +516,26 @@ def orchestrate_kiosk_web(
             open_policies_page(page).verify_kiosk_component_attached(policy_name, comp_name)
         return comp_name, changed
 
-    if action == "show_notifications_on":
-        target_name = components_page.enable_kiosk_show_notifications(
-            name=component_name,
-            enable_kiosk_if_off=enable_kiosk_if_off,
-            pin=resolved_pin,
-            whitelisted_apps=resolved_apps,
-            disable_schedule_if_on=disable_schedule_if_on,
-            ensure_apps=ensure_apps,
-        )
+    if action in {"show_notifications_on", "show_notifications_off"}:
+        if action == "show_notifications_on":
+            target_name = components_page.enable_kiosk_show_notifications(
+                name=component_name,
+                enable_kiosk_if_off=enable_kiosk_if_off,
+                pin=resolved_pin,
+                whitelisted_apps=resolved_apps,
+                disable_schedule_if_on=disable_schedule_if_on,
+                ensure_apps=ensure_apps,
+            )
+            changed = True
+        else:
+            target_name, changed = components_page.disable_kiosk_show_notifications(
+                name=component_name,
+                enable_kiosk_if_off=enable_kiosk_if_off,
+                pin=resolved_pin,
+                whitelisted_apps=resolved_apps,
+                disable_schedule_if_on=disable_schedule_if_on,
+                ensure_apps=ensure_apps,
+            )
         active_pin = getattr(components_page, "last_kiosk_exit_pin", "").strip() or resolved_pin
         if policy_name:
             attach_component_and_get_policy_version(
@@ -534,17 +545,6 @@ def orchestrate_kiosk_web(
                 component_type="Kiosk",
                 refresh_version=True,
             )
-        return target_name, True, active_pin
-
-    if action == "show_notifications_off":
-        target_name, changed = components_page.disable_kiosk_show_notifications(
-            name=component_name,
-            enable_kiosk_if_off=enable_kiosk_if_off,
-            pin=resolved_pin,
-            whitelisted_apps=whitelisted_apps,
-            disable_schedule_if_on=disable_schedule_if_on,
-        )
-        active_pin = getattr(components_page, "last_kiosk_exit_pin", "").strip() or resolved_pin
         return target_name, changed, active_pin
 
     if action == "whitelisted_apps":

@@ -356,6 +356,7 @@ class KioskComponentMixin:
         pin: str | None = None,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
         disable_schedule_if_on: bool = False,
+        ensure_apps: bool = False,
     ) -> tuple[str, bool]:
         """
         TC-55 (Web): Open Kiosk component `name`, turn Show Notifications OFF ('Show None') if
@@ -369,6 +370,7 @@ class KioskComponentMixin:
             pin=pin,
             whitelisted_apps=whitelisted_apps,
             disable_schedule_if_on=disable_schedule_if_on,
+            ensure_apps=ensure_apps,
         )
 
     def _step_time_segment(self, current: int, target: int, modulus: int) -> None:

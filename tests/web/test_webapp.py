@@ -144,38 +144,46 @@ def test_kiosk_show_notifications_enabled(logged_in_page):
 
 
 @allure.feature("Kiosk Mode")
-@allure.story("TC-55: Show Notifications checkbox is disabled/unchecked ('Show None') under Kiosk View Design")
+@allure.story("TC-55: Ensure Kiosk is ON, whitelisted apps are configured, and Show Notifications ('Show None') is OFF")
 @pytest.mark.web
 def test_kiosk_show_notifications_disabled(logged_in_page):
         """
-        Test Steps:
-            1. Login as Enterprise Admin (`logged_in_page`).
-            2. Navigate to Management > Feature Phone > Policy Components.
-            3. Open target Kiosk component (`KIOSK_COMPONENT_NAME` or newest Kiosk row).
-            4. If Enable Kiosk is OFF, turn it ON; if 'Show Notifications' is enabled, uncheck it
-               and click Update to save ('Show None'); if already disabled, leave it as-is.
+        Test Case 55 (Kiosk Mode — Web):
+            Ensure Show Notifications is disabled ('Show None') along with whitelisted apps in Kiosk Mode.
 
-        Expected Results:
-            Passes once Enable Kiosk is ON and 'Show Notifications' is OFF/unchecked.
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`, credentials from `.env`).
+            2. Access `KIOSK_COMPONENT_NAME` (from `.env`); enable Kiosk + PIN if OFF.
+            3. Ensure `KIOSK_WHITELISTED_APPS` (from `.env`) are configured under App Icon Order.
+            4. If `Show Notifications` is ON, uncheck it ('Show None'), click `Update`, verify
+               persistence (else leave OFF), and verify attached on `POLICY_NAME` (from `.env`).
         """
         target_component = resolve_kiosk_component_name()
-        pin = resolve_kiosk_web_pin()
+        target_policy = resolve_policy_name()
+        expected_apps = list(settings.test_data.kiosk_whitelisted_apps)
+        assert expected_apps, "Set KIOSK_WHITELISTED_APPS in .env."
 
-        with allure.step("Open Kiosk component, disable Show Notifications if enabled (leave if already OFF), and verify"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                comp_name, changed = components_page.disable_kiosk_show_notifications(
-                        name=target_component,
+        with allure.step("Enable Kiosk, ensure whitelisted apps, turn Show Notifications OFF if ON, and verify Policy"):
+                comp_name, changed, _ = orchestrate_kiosk_web(
+                        logged_in_page,
+                        action="show_notifications_off",
+                        component_name=target_component,
+                        policy_name=target_policy,
+                        whitelisted_apps=expected_apps,
                         enable_kiosk_if_off=True,
-                        pin=pin,
-                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
+                        ensure_apps=True,
                 )
 
         if changed:
-                print(f"'Show Notifications' was ON -> disabled ('Show None') and saved in Kiosk component {comp_name!r}.")
+                print(
+                        f"PASS: TC-55 Show Notifications was ON -> disabled ('Show None') with whitelisted apps "
+                        f"{expected_apps} in Kiosk component {comp_name!r} and policy {target_policy!r}."
+                )
         else:
-                print(f"'Show Notifications' was already OFF/disabled ('Show None') in Kiosk component {comp_name!r} — left as-is.")
+                print(
+                        f"PASS: TC-55 Show Notifications was already OFF ('Show None') with whitelisted apps "
+                        f"{expected_apps} in Kiosk component {comp_name!r} and policy {target_policy!r}."
+                )
 
 
 @allure.feature("Kiosk Mode")
