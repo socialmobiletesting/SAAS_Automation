@@ -154,11 +154,11 @@ pytest tests/web/test_webapp.py::test_enable_kiosk_mode_via_web -q -s
 "Kiosk Mode (TC 52): Kiosk-Work mode provisioning via Web and verify Policy Version changes (uses .env)"
 pytest tests/web/test_webapp.py::test_kiosk_work_mode_via_web -q -s
 
-"Kiosk Mode: Add whitelisted apps (NEXA SCOUT / Settings), update component & Policy (POLICY_NAME), and verify on Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="check"; $env:POLICY_NAME="dev"; $env:KIOSK_WHITELISTED_APPS="com.sonim.scout,Settings"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_whitelisted_apps_listed -q -s
+"Kiosk Mode (TC 53): Access Kiosk component, add/verify whitelisted apps from KIOSK_WHITELISTED_APPS, and verify Policy (uses .env)"
+pytest tests/web/test_webapp.py::test_kiosk_whitelisted_apps_listed -q -s
 
-"Kiosk Mode: Ensure Kiosk & Show Notifications are ON and updated via Web"
-$env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:HEADLESS="false"; $env:SLOW_MO="1000"; pytest tests/web/test_webapp.py::test_kiosk_show_notifications_enabled -q -s
+"Kiosk Mode (TC 54): Enable Kiosk, ensure whitelisted apps, turn Show Notifications ON ('Show All') if OFF, and verify Policy (uses .env)"
+pytest tests/web/test_webapp.py::test_kiosk_show_notifications_enabled -q -s
 
 "Kiosk Mode (TC 55): Disable Show Notifications ('Show None') if ON (or leave OFF if already disabled) via Web"
 $env:BASE_URL="https://krishna-priya-team.iot.stg.balloonemm.us/"; $env:PORTAL_USERNAME="krishnapriya.s@ext.nexamobility.com"; $env:PORTAL_PASSWORD="Nexamobility@123"; $env:KIOSK_COMPONENT_NAME="dev-kiosk-1"; $env:HEADLESS="false"; $env:SLOW_MO="250"; pytest tests/web/test_webapp.py::test_kiosk_show_notifications_disabled -q -s

@@ -107,35 +107,40 @@ def test_kiosk_work_mode_via_web(logged_in_page):
 
 
 @allure.feature("Kiosk Mode")
-@allure.story("Show Notifications checkbox is ticked under Kiosk View Design")
+@allure.story("TC-54: Ensure Kiosk is ON, whitelisted apps are configured, and Show Notifications ('Show All') is ON")
 @pytest.mark.web
 def test_kiosk_show_notifications_enabled(logged_in_page):
         """
-        Test Steps:
-            1. Login as Enterprise Admin (`logged_in_page`).
-            2. Navigate to Management > Feature Phone > Policy Components.
-            3. Open target Kiosk component (`KIOSK_COMPONENT_NAME` or newest Kiosk row).
-            4. If Enable Kiosk is OFF, turn it ON; ensure 'Show Notifications' is ON, click
-               Update if changed, and verify it remains ON (without touching Policies).
+        Test Case 54 (Kiosk Mode — Web):
+            Ensure Show Notifications ('Show All') is enabled along with whitelisted apps in Kiosk Mode.
 
-        Expected Results:
-            Passes once Enable Kiosk and 'Show Notifications' are ON and saved cleanly.
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`, credentials from `.env`).
+            2. Access `KIOSK_COMPONENT_NAME` (from `.env`); enable Kiosk + PIN if OFF.
+            3. Ensure `KIOSK_WHITELISTED_APPS` (from `.env`) are added under App Icon Order.
+            4. If `Show Notifications` is OFF, turn it ON (else leave ON), click `Update` if changed,
+               verify persistence, and verify attached on `POLICY_NAME` (from `.env`).
         """
         target_component = resolve_kiosk_component_name()
-        pin = resolve_kiosk_web_pin()
+        target_policy = resolve_policy_name()
+        expected_apps = list(settings.test_data.kiosk_whitelisted_apps)
+        assert expected_apps, "Set KIOSK_WHITELISTED_APPS in .env."
 
-        with allure.step("Open Kiosk component, ensure Kiosk + Show Notifications are ON, and save"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                checked_name = components_page.enable_kiosk_show_notifications(
-                        name=target_component,
+        with allure.step("Enable Kiosk, ensure whitelisted apps, turn Show Notifications ON if OFF, and verify Policy"):
+                checked_name, _, _ = orchestrate_kiosk_web(
+                        logged_in_page,
+                        action="show_notifications_on",
+                        component_name=target_component,
+                        policy_name=target_policy,
+                        whitelisted_apps=expected_apps,
                         enable_kiosk_if_off=True,
-                        pin=pin,
-                        whitelisted_apps=settings.test_data.kiosk_whitelisted_apps,
+                        ensure_apps=True,
                 )
 
-        print(f"'Show Notifications' is ON/checked in Kiosk component {checked_name!r}.")
+        print(
+                f"PASS: TC-54 Show Notifications is ON ('Show All') with whitelisted apps {expected_apps} "
+                f"in Kiosk component {checked_name!r} and policy {target_policy!r}."
+        )
 
 
 @allure.feature("Kiosk Mode")
@@ -174,51 +179,38 @@ def test_kiosk_show_notifications_disabled(logged_in_page):
 
 
 @allure.feature("Kiosk Mode")
-@allure.story("Configured whitelisted apps are listed under Kiosk App Icon Order")
+@allure.story("TC-53: Configure and verify whitelisted applications under Kiosk App Icon Order")
 @pytest.mark.web
 def test_kiosk_whitelisted_apps_listed(logged_in_page):
         """
-        Test Steps:
-            1. Login as Enterprise Admin (`logged_in_page`).
-            2. Navigate to Management > Feature Phone > Policy Components.
-            3. Open the target Kiosk component (`KIOSK_COMPONENT_NAME` env var, or newest Kiosk row).
-            4. If Enable Kiosk is OFF, turn it ON; expand App Icon Order, add any missing
-               `KIOSK_WHITELISTED_APPS`, click Update if changed, and verify all apps are listed.
-            5. Open `Policies` -> `POLICY_NAME` (default `'dev'`), attach `checked_name` under Kiosk
-               tab, click Update (if enabled), and verify attachment.
+        Test Case 53 (Kiosk Mode — Web):
+            Ensure user can whitelist applications in Kiosk Mode and verify on Policy.
 
-        Expected Results:
-            Passes once Enable Kiosk is ON, every app in `KIOSK_WHITELISTED_APPS` is listed, and
-            the target Policy is updated with the Kiosk component attached.
+        Test Steps:
+            1. Login as Enterprise Admin (`logged_in_page`, credentials from `.env`).
+            2. Access Kiosk component (`KIOSK_COMPONENT_NAME` from `.env`) and enable Kiosk
+               with `KIOSK_EXIT_PIN` / `KIOSK_DEFAULT_PIN` if OFF.
+            3. Add/verify every app in `KIOSK_WHITELISTED_APPS` (from `.env`) under App Icon Order,
+               click Update if changed, and ensure attached/updated on `POLICY_NAME` (from `.env`).
         """
         target_component = resolve_kiosk_component_name()
         target_policy = resolve_policy_name()
-        expected_apps = settings.test_data.kiosk_whitelisted_apps
+        expected_apps = list(settings.test_data.kiosk_whitelisted_apps)
         assert expected_apps, "Set KIOSK_WHITELISTED_APPS in .env."
-        pin = resolve_kiosk_web_pin()
 
-        with allure.step("Open Kiosk component, ensure ON, add missing whitelisted apps, and save"):
-                navigate_to_feature_phone_devices(logged_in_page)
-                SidebarMenu(logged_in_page).open_policy_components()
-                components_page = PolicyComponentsPage(logged_in_page).verify_loaded()
-                checked_name = components_page.ensure_kiosk_whitelisted_apps(
+        with allure.step("Access Kiosk component, whitelist configured apps from .env, and verify on Policy"):
+                checked_name = orchestrate_kiosk_web(
+                        logged_in_page,
+                        action="whitelisted_apps",
+                        component_name=target_component,
+                        policy_name=target_policy,
                         whitelisted_apps=expected_apps,
-                        name=target_component,
                         enable_kiosk_if_off=True,
-                        pin=pin,
                 )
-
-        with allure.step(f"Attach '{checked_name}' to policy '{target_policy}', update, and verify"):
-                SidebarMenu(logged_in_page).open_policies()
-                policies_page = PoliciesPage(logged_in_page).verify_loaded()
-                policies_page.refresh_policy_version(target_policy, kiosk_component_name=checked_name)
-                policies_page.verify_kiosk_component_attached(target_policy, checked_name)
-                SidebarMenu(logged_in_page).open_policies()
-                PoliciesPage(logged_in_page).verify_loaded()
-                print(
-                        f"Whitelisted apps {list(expected_apps)} are listed in Kiosk component "
-                        f"{checked_name!r} and policy {target_policy!r} is updated."
-                )
+        print(
+                f"PASS: TC-53 Whitelisted apps {expected_apps} verified in Kiosk component "
+                f"{checked_name!r} and policy {target_policy!r} is updated."
+        )
 
 
 @allure.feature("Kiosk Mode")

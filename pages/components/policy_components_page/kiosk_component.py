@@ -50,14 +50,17 @@ class KioskComponentMixin:
     def create_kiosk_component(self, name: str) -> None:
         self._create_component(self.dropdown_kiosk_option, "Kiosk", name)
 
-    def _ensure_kiosk_apps_selected(self, whitelisted_apps: tuple[str, ...] | list[str]) -> None:
-        """Open App Icon Order if collapsed and select any missing `whitelisted_apps`."""
+    def _ensure_kiosk_apps_selected(self, whitelisted_apps: tuple[str, ...] | list[str]) -> bool:
+        """Open App Icon Order if collapsed, select any missing `whitelisted_apps`, and return True if any were added."""
         if not self.kiosk_select_apps_dropdown.is_visible():
             self.click(self.kiosk_app_icon_order_header, "App Icon Order accordion")
             self.expect_visible(self.kiosk_select_apps_dropdown, "Select apps dropdown")
+        added = False
         for app_name in whitelisted_apps:
             if not self._is_whitelisted_app_listed(app_name):
                 self._select_kiosk_app_from_dropdown(app_name)
+                added = True
+        return added
 
     def _disable_kiosk_schedule_if_on(self) -> bool:
         """Disable Kiosk Schedule switch if visible and currently ON; return True if toggled OFF."""
@@ -238,6 +241,7 @@ class KioskComponentMixin:
         whitelisted_apps: tuple[str, ...] | list[str] = (),
         disable_schedule_if_on: bool = False,
         create_if_missing: bool = False,
+        ensure_apps: bool = False,
     ) -> tuple[str, bool]:
         """Open Kiosk component `name`, set Show Notifications (`None` toggles current state), save if changed, and verify."""
         if enable_kiosk_if_off:
@@ -249,6 +253,9 @@ class KioskComponentMixin:
         else:
             name = self._open_and_assert_kiosk_enabled(name)
             kiosk_changed = False
+
+        if ensure_apps and whitelisted_apps and self._ensure_kiosk_apps_selected(whitelisted_apps):
+            kiosk_changed = True
 
         if disable_schedule_if_on and self._disable_kiosk_schedule_if_on():
             kiosk_changed = True
@@ -328,6 +335,7 @@ class KioskComponentMixin:
         pin: str | None = None,
         whitelisted_apps: tuple[str, ...] | list[str] = (),
         disable_schedule_if_on: bool = False,
+        ensure_apps: bool = False,
     ) -> str:
         """Open Kiosk component `name`, turn Show Notifications ON (and Kiosk ON if `enable_kiosk_if_off`), save if changed, and verify."""
         comp_name, _ = self._set_kiosk_show_notifications(
@@ -337,6 +345,7 @@ class KioskComponentMixin:
             pin=pin,
             whitelisted_apps=whitelisted_apps,
             disable_schedule_if_on=disable_schedule_if_on,
+            ensure_apps=ensure_apps,
         )
         return comp_name
 

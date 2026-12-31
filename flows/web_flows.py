@@ -435,6 +435,7 @@ def orchestrate_kiosk_web(
     always_update: bool = False,
     touch_other_settings: bool = False,
     create_if_missing: bool = False,
+    ensure_apps: bool = False,
 ) -> object:
     """Single Web Kiosk orchestrator (ON/OFF check, enable, notifications, apps, schedule, Exit PIN)."""
     resolved_pin = resolve_kiosk_web_pin(pin, prefer_default=(action == "default_pin"))
@@ -520,10 +521,19 @@ def orchestrate_kiosk_web(
             name=component_name,
             enable_kiosk_if_off=enable_kiosk_if_off,
             pin=resolved_pin,
-            whitelisted_apps=whitelisted_apps,
+            whitelisted_apps=resolved_apps,
             disable_schedule_if_on=disable_schedule_if_on,
+            ensure_apps=ensure_apps,
         )
         active_pin = getattr(components_page, "last_kiosk_exit_pin", "").strip() or resolved_pin
+        if policy_name:
+            attach_component_and_get_policy_version(
+                page,
+                policy_name=policy_name,
+                component_name=target_name,
+                component_type="Kiosk",
+                refresh_version=True,
+            )
         return target_name, True, active_pin
 
     if action == "show_notifications_off":
@@ -539,7 +549,7 @@ def orchestrate_kiosk_web(
 
     if action == "whitelisted_apps":
         target_name = components_page.ensure_kiosk_whitelisted_apps(
-            whitelisted_apps=whitelisted_apps,
+            whitelisted_apps=resolved_apps,
             name=component_name,
             always_update=always_update,
             enable_kiosk_if_off=enable_kiosk_if_off,
